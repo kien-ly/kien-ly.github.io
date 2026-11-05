@@ -14,16 +14,14 @@ weight: 3
 ---
 
 ## 1. How a distributed SQL engine runs your query
-
 ```mermaid
 flowchart LR
-    SQL[SQL text] --> P[Parse → logical plan]
-    P --> O[Optimiser<br/>predicate pushdown, column pruning,<br/>join reordering, constant folding]
-    O --> PH[Physical plan<br/>join strategies, exchanges]
-    PH --> ST[Stages split at shuffles]
+    SQL[SQL text] --> P[Parse → Logical Plan]
+    P --> O[Optimizer<br/>Predicate pushdown, column pruning,<br/>join reordering, constant folding]
+    O --> PH[Physical Plan<br/>Join strategies, physical optimizations]
+    PH --> ST[Stages<br/>Split at shuffles]
     ST --> T[Tasks per partition<br/>on executors]
 ```
-
 The expensive parts, in order: **reading data** (I/O), **shuffling** (network + disk), **sorting**, then CPU.
 
 ## 2. Join strategies

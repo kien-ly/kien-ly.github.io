@@ -33,6 +33,59 @@ flowchart LR
     D --> E[One output value per row]
 ```
 
+```sql
+WITH ranked_salaries AS (
+  SELECT 
+    d.department_id,
+    d.department_name,
+    e.employee_id,
+    e.employee_name,
+    s.salary,
+    -- DENSE_RANK() gom nhóm các mức lương bằng nhau chung 1 thứ hạng
+    DENSE_RANK() OVER (
+      PARTITION BY d.department_id 
+      ORDER BY s.salary DESC
+    ) AS drn
+  FROM departments d
+  JOIN employees e ON d.department_id = e.department_id
+  JOIN salaries s ON e.employee_id = s.employee_id
+)
+SELECT 
+  department_id,
+  department_name,
+  employee_id,
+  employee_name,
+  salary
+FROM ranked_salaries
+WHERE drn = 2;
+```
+
+```sql
+WITH ordered_salaries AS (
+  SELECT 
+    d.department_id,
+    d.department_name,
+    e.employee_id,
+    e.employee_name,
+    s.salary,
+    ROW_NUMBER() OVER (
+      PARTITION BY d.department_id 
+      ORDER BY s.salary DESC, e.employee_id ASC -- Thêm tie-breaker nếu trùng lương
+    ) AS rn
+  FROM departments d
+  JOIN employees e ON d.department_id = e.department_id
+  JOIN salaries s ON e.employee_id = s.employee_id
+)
+SELECT 
+  department_id,
+  department_name,
+  employee_id,
+  employee_name,
+  salary
+FROM ordered_salaries
+WHERE rn = 2;
+```
+
 **GROUP BY vs window:**
 
 | order_id | customer | amount | `SUM(amount) GROUP BY customer` | `SUM(amount) OVER (PARTITION BY customer)` |
