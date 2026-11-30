@@ -3,6 +3,6 @@ resources/_gen/
 .hugo_build.lock
 node_modules/
 
-.idea/
+.idea/*
 
 tmp/

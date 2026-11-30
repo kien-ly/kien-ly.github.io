@@ -26,6 +26,25 @@ INSERT INTO purchases VALUES
 (3,'2026-01-05'),(3,'2026-01-06'),(3,'2026-03-07'),(3,'2026-03-08');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE purchases (
+  customer_id INTEGER,
+  purchase_date DATE
+);
+
+INSERT INTO purchases (customer_id, purchase_date) VALUES
+  (1, DATE '2026-01-01'),
+  (1, DATE '2026-01-11'),
+  (1, DATE '2026-01-31'),
+  (2, DATE '2026-02-01'),
+  (3, DATE '2026-01-05'),
+  (3, DATE '2026-01-06'),
+  (3, DATE '2026-03-07'),
+  (3, DATE '2026-03-08');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -54,6 +73,32 @@ WITH g AS (
 SELECT customer_id, COUNT(*) AS purchases,
        ROUND(AVG(gap), 1) AS avg_days_between,
        CAST(MAX(gap) AS INTEGER) AS max_gap_days
+FROM g
+GROUP BY customer_id
+HAVING COUNT(*) >= 2
+ORDER BY customer_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH g AS (
+  SELECT customer_id,
+         -- ISO/ANSI SQL interval subtraction qualified as DAY(4)
+         EXTRACT(
+           DAY FROM (
+             purchase_date - LAG(purchase_date) OVER (
+               PARTITION BY customer_id
+               ORDER BY purchase_date
+             )
+           ) DAY(4)
+         ) AS gap
+  FROM purchases
+)
+SELECT customer_id,
+       COUNT(*) AS purchases,
+       ROUND(AVG(1.0 * gap), 1) AS avg_days_between,
+       MAX(gap) AS max_gap_days
 FROM g
 GROUP BY customer_id
 HAVING COUNT(*) >= 2

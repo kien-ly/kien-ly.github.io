@@ -26,6 +26,26 @@ INSERT INTO subscriptions VALUES
 (3,'2026-05-01','2026-05-10');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE subscriptions (
+  user_id INTEGER,
+  start_date DATE,
+  end_date DATE
+);
+
+INSERT INTO subscriptions (user_id, start_date, end_date) VALUES
+  (1, DATE '2026-01-01', DATE '2026-01-31'),
+  (1, DATE '2026-01-15', DATE '2026-02-15'),
+  (1, DATE '2026-02-15', DATE '2026-03-01'),
+  (1, DATE '2026-04-01', DATE '2026-04-30'),
+  (2, DATE '2026-01-01', DATE '2026-12-31'),
+  (2, DATE '2026-03-01', DATE '2026-03-31'),
+  (2, DATE '2027-01-05', DATE '2027-01-10'),
+  (3, DATE '2026-05-01', DATE '2026-05-10');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -68,6 +88,40 @@ WITH o AS (
 )
 SELECT user_id, MIN(start_date) AS coverage_start, MAX(end_date) AS coverage_end,
        CAST(julianday(MAX(end_date)) - julianday(MIN(start_date)) AS INTEGER) AS total_days
+FROM g
+GROUP BY user_id, grp
+ORDER BY user_id, coverage_start;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH o AS (
+  SELECT user_id,
+         start_date,
+         end_date,
+         MAX(end_date) OVER (
+           PARTITION BY user_id
+           ORDER BY start_date, end_date
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+         ) AS prev_max_end
+  FROM subscriptions
+),
+g AS (
+  SELECT user_id,
+         start_date,
+         end_date,
+         SUM(CASE WHEN prev_max_end IS NULL OR start_date > prev_max_end THEN 1 ELSE 0 END) OVER (
+           PARTITION BY user_id
+           ORDER BY start_date, end_date
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS grp
+  FROM o
+)
+SELECT user_id,
+       MIN(start_date) AS coverage_start,
+       MAX(end_date) AS coverage_end,
+       EXTRACT(DAY FROM (MAX(end_date) - MIN(start_date)) DAY(4)) AS total_days
 FROM g
 GROUP BY user_id, grp
 ORDER BY user_id, coverage_start;

@@ -25,6 +25,37 @@ INSERT INTO requests VALUES (1,2,'2026-01-01'),(1,3,'2026-01-01'),(1,4,'2026-01-
 INSERT INTO accepts VALUES (1,2,'2026-01-02'),(1,3,'2026-01-05'),(3,4,'2026-01-02'),(3,4,'2026-01-03');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE requests (
+  sender INTEGER,
+  receiver INTEGER,
+  sent_date DATE
+);
+
+CREATE TABLE accepts (
+  sender INTEGER,
+  receiver INTEGER,
+  accept_date DATE
+);
+
+INSERT INTO requests (sender, receiver, sent_date) VALUES
+  (1, 2, DATE '2026-01-01'),
+  (1, 3, DATE '2026-01-01'),
+  (1, 4, DATE '2026-01-01'),
+  (2, 3, DATE '2026-01-02'),
+  (3, 4, DATE '2026-01-02'),
+  (1, 2, DATE '2026-01-02'),
+  (4, 5, DATE '2026-01-03');
+
+INSERT INTO accepts (sender, receiver, accept_date) VALUES
+  (1, 2, DATE '2026-01-02'),
+  (1, 3, DATE '2026-01-05'),
+  (3, 4, DATE '2026-01-02'),
+  (3, 4, DATE '2026-01-03');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -65,6 +96,49 @@ SELECT sent_date, requests, accepted,
        ROUND(1.0 * accepted / requests, 2) AS acceptance_rate,
        ROUND(1.0 * SUM(accepted) OVER (ORDER BY sent_date ROWS UNBOUNDED PRECEDING)
                  / SUM(requests) OVER (ORDER BY sent_date ROWS UNBOUNDED PRECEDING), 2) AS cumulative_rate
+FROM daily
+ORDER BY sent_date;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH req AS (
+  SELECT sender,
+         receiver,
+         MIN(sent_date) AS sent_date
+  FROM requests
+  GROUP BY sender, receiver
+),
+acc AS (
+  SELECT DISTINCT sender, receiver
+  FROM accepts
+),
+daily AS (
+  SELECT r.sent_date,
+         COUNT(*) AS requests_cnt,
+         COUNT(a.sender) AS accepted_cnt
+  FROM req AS r
+  LEFT JOIN acc AS a
+    ON a.sender = r.sender
+   AND a.receiver = r.receiver
+  GROUP BY r.sent_date
+)
+SELECT sent_date,
+       requests_cnt AS requests,
+       accepted_cnt AS accepted,
+       ROUND(1.0 * accepted_cnt / requests_cnt, 2) AS acceptance_rate,
+       ROUND(
+         1.0 * SUM(accepted_cnt) OVER (
+                 ORDER BY sent_date
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+               )
+             / SUM(requests_cnt) OVER (
+                 ORDER BY sent_date
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+               ),
+         2
+       ) AS cumulative_rate
 FROM daily
 ORDER BY sent_date;
 ```

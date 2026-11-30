@@ -26,6 +26,27 @@ INSERT INTO events VALUES
 (7,2,'click','2026-05-01 10:00:08'),(8,2,'click','2026-05-01 10:00:12');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE events (
+  event_id INTEGER PRIMARY KEY,
+  user_id INTEGER,
+  event_type VARCHAR(50),
+  ts TIMESTAMP
+);
+
+INSERT INTO events (event_id, user_id, event_type, ts) VALUES
+  (1, 1, 'click', TIMESTAMP '2026-05-01 10:00:00'),
+  (2, 1, 'click', TIMESTAMP '2026-05-01 10:00:02'),
+  (3, 1, 'click', TIMESTAMP '2026-05-01 10:00:04'),
+  (4, 1, 'click', TIMESTAMP '2026-05-01 10:00:11'),
+  (5, 1, 'view',  TIMESTAMP '2026-05-01 10:00:01'),
+  (6, 2, 'click', TIMESTAMP '2026-05-01 10:00:03'),
+  (7, 2, 'click', TIMESTAMP '2026-05-01 10:00:08'),
+  (8, 2, 'click', TIMESTAMP '2026-05-01 10:00:12');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -63,6 +84,30 @@ WITH g AS (
 SELECT event_id, user_id, event_type, ts
 FROM g
 WHERE gap_s IS NULL OR gap_s >= 5
+ORDER BY event_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH lagged AS (
+  SELECT event_id,
+         user_id,
+         event_type,
+         ts,
+         LAG(ts) OVER (
+           PARTITION BY user_id, event_type
+           ORDER BY ts ASC, event_id ASC
+         ) AS prev_ts
+  FROM events
+)
+SELECT event_id,
+       user_id,
+       event_type,
+       ts
+FROM lagged
+WHERE prev_ts IS NULL
+   OR ts >= prev_ts + INTERVAL '5' SECOND
 ORDER BY event_id;
 ```
 

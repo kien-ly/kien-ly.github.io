@@ -38,6 +38,19 @@ The expensive parts, in order: **reading data** (I/O), **shuffling** (network + 
 SELECT /*+ BROADCAST(d) */ f.*, d.name FROM fact f JOIN dim d ON f.dim_id = d.id;
 ```
 
+**ANSI SQL Standard**
+
+```sql
+-- ANSI SQL has no optimizer hints; project only needed columns so the optimizer can broadcast a small dimension
+SELECT f.order_id,
+       f.dim_id,
+       f.amount,
+       d.name
+FROM fact AS f
+INNER JOIN dim AS d
+  ON f.dim_id = d.id;
+```
+
 **Non-equi joins** (ranges, `BETWEEN`, interval overlaps) often become nested loops. Mitigate with bucketing tricks (join on day/bucket first, then filter), range join hints (Databricks `RANGE_JOIN`), or rewriting as window functions.
 
 ## 3. Reading a plan: what to look for
@@ -91,19 +104,20 @@ Fixes:
 
 ## 6. Dialect cheat sheet
 
-| Task | Postgres | Spark SQL / Databricks | Snowflake | BigQuery | SQLite (used in this repo's runner) |
-|---|---|---|---|---|---|
-| Filter on window result | subquery | `QUALIFY` | `QUALIFY` | `QUALIFY` | subquery |
-| Date add | `d + INTERVAL '7 day'` | `date_add(d, 7)` | `DATEADD(day, 7, d)` | `DATE_ADD(d, INTERVAL 7 DAY)` | `DATE(d, '+7 days')` |
-| Date diff (days) | `d2 - d1` | `datediff(d2, d1)` | `DATEDIFF(day, d1, d2)` | `DATE_DIFF(d2, d1, DAY)` | `julianday(d2) - julianday(d1)` |
-| Truncate to month | `date_trunc('month', d)` | `date_trunc('MONTH', d)` | `DATE_TRUNC('month', d)` | `DATE_TRUNC(d, MONTH)` | `strftime('%Y-%m-01', d)` |
-| Pick column of max row | `DISTINCT ON` | `max_by(col, ts)` | `MAX_BY(col, ts)` | `ARRAY_AGG(col ORDER BY ts DESC LIMIT 1)[OFFSET(0)]` | window + filter |
-| String agg | `string_agg(x, ',')` | `array_join(collect_list(x), ',')` | `LISTAGG(x, ',')` | `STRING_AGG(x, ',')` | `group_concat(x, ',')` |
-| Conditional agg | `FILTER (WHERE …)` | `count_if`, `FILTER` | `COUNT_IF` | `COUNTIF` | `SUM(CASE …)` / `FILTER` |
-| Median | `percentile_cont(0.5) WITHIN GROUP` | `percentile_approx` / `median` | `MEDIAN` | `APPROX_QUANTILES` | manual |
-| Explode array | `unnest` | `explode` | `LATERAL FLATTEN` | `UNNEST` | `json_each` |
-| Upsert | `INSERT … ON CONFLICT` | `MERGE INTO` | `MERGE` | `MERGE` | `INSERT … ON CONFLICT` |
-| Integer division `5/2` | 2 | 2.5 | 2.5 | 2.5 (`/` is float) | 2 |
+| Task | ANSI SQL Standard | Postgres | Spark SQL / Databricks | Snowflake | BigQuery | SQLite (used in this repo's runner) |
+|---|---|---|---|---|---|---|
+| Filter on window result | CTE / aliased subquery | subquery | `QUALIFY` | `QUALIFY` | `QUALIFY` | subquery |
+| Date add | `d + INTERVAL '7' DAY` | `d + INTERVAL '7 day'` | `date_add(d, 7)` | `DATEADD(day, 7, d)` | `DATE_ADD(d, INTERVAL 7 DAY)` | `DATE(d, '+7 days')` |
+| Date diff (days) | `EXTRACT(DAY FROM (d2 - d1) DAY(4))` | `d2 - d1` | `datediff(d2, d1)` | `DATEDIFF(day, d1, d2)` | `DATE_DIFF(d2, d1, DAY)` | `julianday(d2) - julianday(d1)` |
+| Truncate to month | `EXTRACT(YEAR/MONTH FROM d)` / `SUBSTRING(CAST(d AS VARCHAR(10)) FROM 1 FOR 7)` | `date_trunc('month', d)` | `date_trunc('MONTH', d)` | `DATE_TRUNC('month', d)` | `DATE_TRUNC(d, MONTH)` | `strftime('%Y-%m-01', d)` |
+| Pick column of max row | `ROW_NUMBER() OVER (...)` in CTE | `DISTINCT ON` | `max_by(col, ts)` | `MAX_BY(col, ts)` | `ARRAY_AGG(col ORDER BY ts DESC LIMIT 1)[OFFSET(0)]` | window + filter |
+| String agg | `LISTAGG(x, ',') WITHIN GROUP (ORDER BY ...)` (SQL:2016) | `string_agg(x, ',')` | `array_join(collect_list(x), ',')` | `LISTAGG(x, ',')` | `STRING_AGG(x, ',')` | `group_concat(x, ',')` |
+| Conditional agg | `SUM(CASE …)` / `FILTER (WHERE …)` | `FILTER (WHERE …)` | `count_if`, `FILTER` | `COUNT_IF` | `COUNTIF` | `SUM(CASE …)` / `FILTER` |
+| Median | `PERCENTILE_CONT(0.5) WITHIN GROUP` | `percentile_cont(0.5) WITHIN GROUP` | `percentile_approx` / `median` | `MEDIAN` | `APPROX_QUANTILES` | manual |
+| Explode array | `UNNEST(arr)` | `unnest` | `explode` | `LATERAL FLATTEN` | `UNNEST` | `json_each` |
+| Upsert | `MERGE INTO … USING …` | `INSERT … ON CONFLICT` / `MERGE` (PG 15+) | `MERGE INTO` | `MERGE` | `MERGE` | `INSERT … ON CONFLICT` |
+| Row limit | `OFFSET m ROWS FETCH NEXT n ROWS ONLY` | `LIMIT` / `FETCH FIRST` | `LIMIT` | `LIMIT` / `FETCH` | `LIMIT` | `LIMIT` |
+| Integer division `5/2` | implementation-defined (`1.0 * 5 / 2` for decimal) | 2 | 2.5 | 2.5 | 2.5 (`/` is float) | 2 |
 
 ## 7. Interview questions
 

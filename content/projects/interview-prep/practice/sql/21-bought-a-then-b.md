@@ -28,6 +28,29 @@ INSERT INTO purchases VALUES
 (5,'phone','2026-03-01 10:00'),(5,'case','2026-03-08 10:00');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE purchases (
+  customer_id INTEGER,
+  product VARCHAR(50),
+  ts TIMESTAMP
+);
+
+INSERT INTO purchases (customer_id, product, ts) VALUES
+  (1, 'phone', TIMESTAMP '2026-02-01 10:00:00'),
+  (1, 'case',  TIMESTAMP '2026-02-03 18:00:00'),
+  (2, 'case',  TIMESTAMP '2026-02-01 09:00:00'),
+  (2, 'phone', TIMESTAMP '2026-02-02 09:00:00'),
+  (3, 'phone', TIMESTAMP '2026-02-01 10:00:00'),
+  (3, 'case',  TIMESTAMP '2026-02-12 10:00:00'),
+  (4, 'phone', TIMESTAMP '2026-01-01 10:00:00'),
+  (4, 'phone', TIMESTAMP '2026-02-10 10:00:00'),
+  (4, 'case',  TIMESTAMP '2026-02-15 10:00:00'),
+  (5, 'phone', TIMESTAMP '2026-03-01 10:00:00'),
+  (5, 'case',  TIMESTAMP '2026-03-08 10:00:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -74,6 +97,35 @@ WHERE product = 'phone'
               WHERE b.customer_id = a.customer_id AND b.product = 'case'
                 AND b.ts > a.ts AND julianday(b.ts) - julianday(a.ts) <= 7)
 ORDER BY customer_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Self-join with ANSI INTERVAL bound
+SELECT DISTINCT a.customer_id
+FROM purchases AS a
+INNER JOIN purchases AS b
+  ON b.customer_id = a.customer_id
+ AND a.product = 'phone'
+ AND b.product = 'case'
+ AND b.ts > a.ts
+ AND b.ts <= a.ts + INTERVAL '7' DAY
+ORDER BY a.customer_id;
+
+-- Approach 2: Semi-join with EXISTS (stops at first match per phone purchase)
+SELECT DISTINCT a.customer_id
+FROM purchases AS a
+WHERE a.product = 'phone'
+  AND EXISTS (
+    SELECT 1
+    FROM purchases AS b
+    WHERE b.customer_id = a.customer_id
+      AND b.product = 'case'
+      AND b.ts > a.ts
+      AND b.ts <= a.ts + INTERVAL '7' DAY
+  )
+ORDER BY a.customer_id;
 ```
 
 ## Explanation

@@ -27,6 +27,25 @@ INSERT INTO sessions VALUES
 (7,'2026-09-02 09:10','2026-09-02 09:20');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE sessions (
+  session_id INTEGER PRIMARY KEY,
+  start_ts TIMESTAMP,
+  end_ts TIMESTAMP
+);
+
+INSERT INTO sessions (session_id, start_ts, end_ts) VALUES
+  (1, TIMESTAMP '2026-09-01 10:00:00', TIMESTAMP '2026-09-01 11:00:00'),
+  (2, TIMESTAMP '2026-09-01 10:30:00', TIMESTAMP '2026-09-01 10:45:00'),
+  (3, TIMESTAMP '2026-09-01 10:40:00', TIMESTAMP '2026-09-01 12:00:00'),
+  (4, TIMESTAMP '2026-09-01 11:00:00', TIMESTAMP '2026-09-01 11:30:00'),
+  (5, TIMESTAMP '2026-09-02 09:00:00', TIMESTAMP '2026-09-02 09:30:00'),
+  (6, TIMESTAMP '2026-09-02 09:30:00', TIMESTAMP '2026-09-02 10:00:00'),
+  (7, TIMESTAMP '2026-09-02 09:10:00', TIMESTAMP '2026-09-02 09:20:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -68,6 +87,43 @@ WITH ev AS (
 )
 SELECT day, concurrent AS peak_concurrent, ts AS peak_at
 FROM ranked WHERE rn = 1
+ORDER BY day;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ev AS (
+  SELECT start_ts AS ts, 1 AS delta
+  FROM sessions
+  UNION ALL
+  SELECT end_ts AS ts, -1 AS delta
+  FROM sessions
+),
+running AS (
+  SELECT ts,
+         CAST(ts AS DATE) AS day,
+         SUM(delta) OVER (
+           ORDER BY ts ASC, delta ASC
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS concurrent
+  FROM ev
+),
+ranked AS (
+  SELECT day,
+         ts,
+         concurrent,
+         ROW_NUMBER() OVER (
+           PARTITION BY day
+           ORDER BY concurrent DESC, ts ASC
+         ) AS rn
+  FROM running
+)
+SELECT day,
+       concurrent AS peak_concurrent,
+       ts AS peak_at
+FROM ranked
+WHERE rn = 1
 ORDER BY day;
 ```
 

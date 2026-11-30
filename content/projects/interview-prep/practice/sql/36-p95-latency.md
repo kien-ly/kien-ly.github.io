@@ -26,6 +26,33 @@ INSERT INTO requests VALUES
 ('/home',20);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE requests (
+  endpoint VARCHAR(100),
+  latency_ms INTEGER
+);
+
+INSERT INTO requests (endpoint, latency_ms) VALUES
+  ('/search',  120),
+  ('/search',   80),
+  ('/search',   95),
+  ('/search',  300),
+  ('/search',  110),
+  ('/search',  105),
+  ('/search',   90),
+  ('/search', 2000),
+  ('/search',  100),
+  ('/search',  115),
+  ('/cart',     40),
+  ('/cart',     45),
+  ('/cart',     50),
+  ('/cart',     35),
+  ('/cart',    500),
+  ('/home',     20);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -70,6 +97,37 @@ SELECT endpoint, n AS requests,
        MAX(latency_ms) AS max_ms
 FROM k
 GROUP BY endpoint, n
+ORDER BY p95_ms DESC;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Portable ANSI SQL window functions with CEIL
+WITH r AS (
+  SELECT endpoint,
+         latency_ms,
+         ROW_NUMBER() OVER (PARTITION BY endpoint ORDER BY latency_ms) AS rn,
+         COUNT(*) OVER (PARTITION BY endpoint) AS n
+  FROM requests
+)
+SELECT endpoint,
+       n AS requests,
+       MAX(CASE WHEN rn = CEIL(0.50 * n) THEN latency_ms END) AS p50_ms,
+       MAX(CASE WHEN rn = CEIL(0.95 * n) THEN latency_ms END) AS p95_ms,
+       MAX(latency_ms) AS max_ms
+FROM r
+GROUP BY endpoint, n
+ORDER BY p95_ms DESC;
+
+-- Approach 2: ANSI SQL:2008 PERCENTILE_DISC (discrete nearest-rank ordered-set aggregate)
+SELECT endpoint,
+       COUNT(*) AS requests,
+       PERCENTILE_DISC(0.50) WITHIN GROUP (ORDER BY latency_ms) AS p50_ms,
+       PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95_ms,
+       MAX(latency_ms) AS max_ms
+FROM requests
+GROUP BY endpoint
 ORDER BY p95_ms DESC;
 ```
 

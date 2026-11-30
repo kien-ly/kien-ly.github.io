@@ -25,6 +25,25 @@ INSERT INTO orders VALUES
 (14, 2, '2026-01-20 18:00', 22.0),(15, 3, '2026-03-01 07:30', 9.99),(16, 1, '2026-03-01 08:00', 18.0);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders (
+  order_id INTEGER PRIMARY KEY,
+  customer_id INTEGER,
+  order_ts TIMESTAMP,
+  amount DECIMAL(10, 2)
+);
+
+INSERT INTO orders (order_id, customer_id, order_ts, amount) VALUES
+  (11, 1, TIMESTAMP '2026-02-01 10:00:00', 30.00),
+  (12, 1, TIMESTAMP '2026-01-15 09:00:00', 12.50),
+  (13, 2, TIMESTAMP '2026-01-20 18:00:00', 40.00),
+  (14, 2, TIMESTAMP '2026-01-20 18:00:00', 22.00),
+  (15, 3, TIMESTAMP '2026-03-01 07:30:00',  9.99),
+  (16, 1, TIMESTAMP '2026-03-01 08:00:00', 18.00);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -53,6 +72,31 @@ FROM (
          COUNT(*)     OVER (PARTITION BY customer_id)                          AS total_orders
   FROM orders
 )
+WHERE rn = 1
+ORDER BY customer_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ranked_orders AS (
+  SELECT customer_id,
+         order_id,
+         order_ts,
+         amount,
+         ROW_NUMBER() OVER (
+           PARTITION BY customer_id
+           ORDER BY order_ts ASC, order_id ASC
+         ) AS rn,
+         COUNT(*) OVER (PARTITION BY customer_id) AS total_orders
+  FROM orders
+)
+SELECT customer_id,
+       order_id,
+       order_ts,
+       amount,
+       total_orders
+FROM ranked_orders
 WHERE rn = 1
 ORDER BY customer_id;
 ```

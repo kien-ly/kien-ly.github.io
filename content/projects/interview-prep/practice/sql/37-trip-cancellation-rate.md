@@ -30,6 +30,48 @@ INSERT INTO trips VALUES
 (10,4,13,'cancelled_by_driver','2026-10-03'),(11,1,11,'cancelled_by_client','2026-10-02'),(12,3,10,'completed','2026-10-04');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE users (
+  user_id INTEGER PRIMARY KEY,
+  banned VARCHAR(10),
+  role VARCHAR(20)
+);
+
+CREATE TABLE trips (
+  id INTEGER PRIMARY KEY,
+  client_id INTEGER,
+  driver_id INTEGER,
+  status VARCHAR(50),
+  request_at DATE
+);
+
+INSERT INTO users (user_id, banned, role) VALUES
+  (1,  'No',  'client'),
+  (2,  'Yes', 'client'),
+  (3,  'No',  'client'),
+  (4,  'No',  'client'),
+  (10, 'No',  'driver'),
+  (11, 'No',  'driver'),
+  (12, 'No',  'driver'),
+  (13, 'Yes', 'driver');
+
+INSERT INTO trips (id, client_id, driver_id, status, request_at) VALUES
+  (1,  1, 10, 'completed',           DATE '2026-10-01'),
+  (2,  2, 11, 'cancelled_by_driver', DATE '2026-10-01'),
+  (3,  3, 12, 'completed',           DATE '2026-10-01'),
+  (4,  4, 13, 'cancelled_by_client', DATE '2026-10-01'),
+  (5,  1, 10, 'completed',           DATE '2026-10-02'),
+  (6,  2, 11, 'completed',           DATE '2026-10-02'),
+  (7,  3, 12, 'completed',           DATE '2026-10-02'),
+  (8,  2, 12, 'completed',           DATE '2026-10-03'),
+  (9,  3, 10, 'completed',           DATE '2026-10-03'),
+  (10, 4, 13, 'cancelled_by_driver', DATE '2026-10-03'),
+  (11, 1, 11, 'cancelled_by_client', DATE '2026-10-02'),
+  (12, 3, 10, 'completed',           DATE '2026-10-04');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -65,6 +107,26 @@ JOIN users d ON d.user_id = t.driver_id AND d.banned = 'No'
 WHERE t.request_at BETWEEN '2026-10-01' AND '2026-10-03'
 GROUP BY t.request_at
 ORDER BY day;
+```
+
+**ANSI SQL Standard**
+
+```sql
+SELECT t.request_at AS day,
+       ROUND(
+         1.0 * SUM(CASE WHEN t.status LIKE 'cancelled%' THEN 1 ELSE 0 END) / COUNT(*),
+         2
+       ) AS cancellation_rate
+FROM trips AS t
+INNER JOIN users AS c
+  ON c.user_id = t.client_id
+ AND c.banned = 'No'
+INNER JOIN users AS d
+  ON d.user_id = t.driver_id
+ AND d.banned = 'No'
+WHERE t.request_at BETWEEN DATE '2026-10-01' AND DATE '2026-10-03'
+GROUP BY t.request_at
+ORDER BY t.request_at;
 ```
 
 ## Explanation

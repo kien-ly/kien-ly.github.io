@@ -27,6 +27,27 @@ INSERT INTO events VALUES
 (3,'2026-04-01 23:50:00','home');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE events (
+  user_id INTEGER,
+  event_ts TIMESTAMP,
+  page VARCHAR(100)
+);
+
+INSERT INTO events (user_id, event_ts, page) VALUES
+  (1, TIMESTAMP '2026-04-01 10:00:00', 'home'),
+  (1, TIMESTAMP '2026-04-01 10:05:00', 'search'),
+  (1, TIMESTAMP '2026-04-01 10:20:00', 'product'),
+  (1, TIMESTAMP '2026-04-01 11:30:00', 'home'),
+  (1, TIMESTAMP '2026-04-01 11:31:00', 'cart'),
+  (2, TIMESTAMP '2026-04-01 09:00:00', 'home'),
+  (2, TIMESTAMP '2026-04-01 09:30:00', 'product'),
+  (2, TIMESTAMP '2026-04-01 10:00:01', 'checkout'),
+  (3, TIMESTAMP '2026-04-01 23:50:00', 'home');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -70,6 +91,50 @@ WITH gaps AS (
 SELECT user_id, session_no,
        MIN(event_ts) AS session_start, MAX(event_ts) AS session_end, COUNT(*) AS events,
        ROUND((julianday(MAX(event_ts)) - julianday(MIN(event_ts))) * 1440, 1) AS duration_min
+FROM numbered
+GROUP BY user_id, session_no
+ORDER BY user_id, session_no;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH lagged AS (
+  SELECT user_id,
+         event_ts,
+         page,
+         LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts) AS prev_ts
+  FROM events
+),
+flagged AS (
+  SELECT user_id,
+         event_ts,
+         CASE
+           WHEN prev_ts IS NULL OR event_ts > prev_ts + INTERVAL '30' MINUTE THEN 1
+           ELSE 0
+         END AS is_new
+  FROM lagged
+),
+numbered AS (
+  SELECT user_id,
+         event_ts,
+         SUM(is_new) OVER (
+           PARTITION BY user_id
+           ORDER BY event_ts
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS session_no
+  FROM flagged
+)
+SELECT user_id,
+       session_no,
+       MIN(event_ts) AS session_start,
+       MAX(event_ts) AS session_end,
+       COUNT(*) AS events,
+       -- ISO/ANSI SQL interval qualifier SECOND(9) extracts exact elapsed seconds
+       ROUND(
+         CAST(EXTRACT(SECOND FROM (MAX(event_ts) - MIN(event_ts)) SECOND(9)) AS DECIMAL(12, 2)) / 60.0,
+         1
+       ) AS duration_min
 FROM numbered
 GROUP BY user_id, session_no
 ORDER BY user_id, session_no;

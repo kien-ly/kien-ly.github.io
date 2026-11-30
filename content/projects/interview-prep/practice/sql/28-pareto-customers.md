@@ -23,6 +23,27 @@ CREATE TABLE orders (customer_id INTEGER, amount INTEGER);
 INSERT INTO orders VALUES (1,500),(2,300),(1,200),(3,150),(4,100),(5,50),(6,40),(7,30),(8,20),(2,10);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders (
+  customer_id INTEGER,
+  amount INTEGER
+);
+
+INSERT INTO orders (customer_id, amount) VALUES
+  (1, 500),
+  (2, 300),
+  (1, 200),
+  (3, 150),
+  (4, 100),
+  (5,  50),
+  (6,  40),
+  (7,  30),
+  (8,  20),
+  (2,  10);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -62,6 +83,33 @@ SELECT customer_id, revenue, ROUND(100.0 * cum / total, 1) AS cumulative_pct
 FROM s
 WHERE (cum - revenue) * 1.0 / total < 0.8
 ORDER BY revenue DESC, customer_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH c AS (
+  SELECT customer_id,
+         SUM(amount) AS revenue
+  FROM orders
+  GROUP BY customer_id
+),
+s AS (
+  SELECT customer_id,
+         revenue,
+         SUM(revenue) OVER (
+           ORDER BY revenue DESC, customer_id ASC
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS cum,
+         SUM(revenue) OVER () AS total
+  FROM c
+)
+SELECT customer_id,
+       revenue,
+       ROUND(100.0 * cum / total, 1) AS cumulative_pct
+FROM s
+WHERE (cum - revenue) * 1.0 / total < 0.8
+ORDER BY revenue DESC, customer_id ASC;
 ```
 
 ## Explanation

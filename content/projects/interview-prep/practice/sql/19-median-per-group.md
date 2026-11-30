@@ -26,6 +26,26 @@ INSERT INTO orders VALUES
 (8,'US',7);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders (
+  order_id INTEGER PRIMARY KEY,
+  country VARCHAR(10),
+  amount INTEGER
+);
+
+INSERT INTO orders (order_id, country, amount) VALUES
+  (1, 'DE',  10),
+  (2, 'DE',  30),
+  (3, 'DE',  20),
+  (4, 'DE', 100),
+  (5, 'FR',   5),
+  (6, 'FR',  50),
+  (7, 'FR',  15),
+  (8, 'US',   7);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -62,6 +82,32 @@ WITH r AS (
 SELECT country, AVG(amount) AS median_amount
 FROM r
 WHERE rn IN ((n + 1) / 2, (n + 2) / 2)
+GROUP BY country
+ORDER BY country;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Portable ANSI SQL window functions (FLOOR avoids integer-vs-float '/' differences)
+WITH r AS (
+  SELECT country,
+         amount,
+         ROW_NUMBER() OVER (PARTITION BY country ORDER BY amount) AS rn,
+         COUNT(*) OVER (PARTITION BY country) AS n
+  FROM orders
+)
+SELECT country,
+       AVG(1.0 * amount) AS median_amount
+FROM r
+WHERE rn IN (FLOOR((n + 1) / 2.0), FLOOR((n + 2) / 2.0))
+GROUP BY country
+ORDER BY country;
+
+-- Approach 2: ANSI SQL:2008 ordered-set aggregate
+SELECT country,
+       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount) AS median_amount
+FROM orders
 GROUP BY country
 ORDER BY country;
 ```

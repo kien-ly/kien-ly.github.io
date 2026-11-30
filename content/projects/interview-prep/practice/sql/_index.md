@@ -9,7 +9,7 @@ weight: 0
 
 # SQL Practice Problems
 
-Every problem is **runnable**. The schema and solution are executed in SQLite by `scripts/build.py`, which also generates the expected output, so every answer is verified. Use the [web platform](/interview-prep/platform/) to write and auto-check your own queries in the browser.
+Every problem is **runnable** and includes both the verified **SQLite** script (used by the [interactive practice app](/interview-prep/app/) in your browser) and an **ANSI SQL Standard** schema and solution alongside it.
 
 **How to practise:** read the problem and schema, write your query, compare with the expected output, then read the explanation and the follow-ups (interviewers almost always ask one).
 

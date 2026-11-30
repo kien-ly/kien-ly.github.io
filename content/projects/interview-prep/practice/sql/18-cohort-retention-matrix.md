@@ -29,6 +29,28 @@ INSERT INTO activity VALUES
 (6,'2026-03-30');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE activity (
+  user_id INTEGER,
+  activity_date DATE
+);
+
+INSERT INTO activity (user_id, activity_date) VALUES
+  (1, DATE '2026-01-05'),
+  (1, DATE '2026-02-07'),
+  (1, DATE '2026-03-01'),
+  (2, DATE '2026-01-20'),
+  (2, DATE '2026-03-15'),
+  (3, DATE '2026-01-25'),
+  (4, DATE '2026-02-03'),
+  (4, DATE '2026-02-20'),
+  (4, DATE '2026-03-08'),
+  (5, DATE '2026-02-14'),
+  (6, DATE '2026-03-30');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -74,6 +96,46 @@ SELECT printf('%04d-%02d', (cohort_mi - 1) / 12, (cohort_mi - 1) % 12 + 1) AS co
        month_n, active_users,
        MAX(CASE WHEN month_n = 0 THEN active_users END) OVER (PARTITION BY cohort_mi) AS cohort_size,
        ROUND(100.0 * active_users / MAX(CASE WHEN month_n = 0 THEN active_users END) OVER (PARTITION BY cohort_mi), 1) AS retention_pct
+FROM grid
+ORDER BY cohort, month_n;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH user_months AS (
+  SELECT DISTINCT
+         user_id,
+         EXTRACT(YEAR FROM activity_date) * 12 + EXTRACT(MONTH FROM activity_date) AS mi,
+         SUBSTRING(CAST(activity_date AS VARCHAR(10)) FROM 1 FOR 7) AS month_str
+  FROM activity
+),
+cohorts AS (
+  SELECT user_id,
+         MIN(mi) AS cohort_mi,
+         MIN(month_str) AS cohort
+  FROM user_months
+  GROUP BY user_id
+),
+grid AS (
+  SELECT c.cohort,
+         c.cohort_mi,
+         um.mi - c.cohort_mi AS month_n,
+         COUNT(*) AS active_users
+  FROM user_months AS um
+  INNER JOIN cohorts AS c
+    ON c.user_id = um.user_id
+  GROUP BY c.cohort, c.cohort_mi, um.mi - c.cohort_mi
+)
+SELECT cohort,
+       month_n,
+       active_users,
+       MAX(CASE WHEN month_n = 0 THEN active_users END) OVER (PARTITION BY cohort_mi) AS cohort_size,
+       ROUND(
+         100.0 * active_users
+         / MAX(CASE WHEN month_n = 0 THEN active_users END) OVER (PARTITION BY cohort_mi),
+         1
+       ) AS retention_pct
 FROM grid
 ORDER BY cohort, month_n;
 ```

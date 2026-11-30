@@ -27,6 +27,31 @@ INSERT INTO logins VALUES
 (3,'2026-01-16 06:00'),(3,'2026-01-17 06:00');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE logins (
+  user_id INTEGER,
+  login_ts TIMESTAMP
+);
+
+INSERT INTO logins (user_id, login_ts) VALUES
+  (1, TIMESTAMP '2026-01-01 08:00:00'),
+  (1, TIMESTAMP '2026-01-01 21:00:00'),
+  (1, TIMESTAMP '2026-01-02 09:00:00'),
+  (1, TIMESTAMP '2026-01-03 07:00:00'),
+  (1, TIMESTAMP '2026-01-05 10:00:00'),
+  (2, TIMESTAMP '2026-01-01 12:00:00'),
+  (2, TIMESTAMP '2026-01-03 12:00:00'),
+  (3, TIMESTAMP '2026-01-10 06:00:00'),
+  (3, TIMESTAMP '2026-01-11 06:00:00'),
+  (3, TIMESTAMP '2026-01-12 06:00:00'),
+  (3, TIMESTAMP '2026-01-13 06:00:00'),
+  (3, TIMESTAMP '2026-01-15 06:00:00'),
+  (3, TIMESTAMP '2026-01-16 06:00:00'),
+  (3, TIMESTAMP '2026-01-17 06:00:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -80,6 +105,67 @@ flagged AS (
 )
 SELECT user_id, MIN(d) AS start_date, MAX(d) AS end_date, COUNT(*) AS streak_days
 FROM grouped GROUP BY user_id, grp HAVING COUNT(*) >= 3 ORDER BY user_id, start_date;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Date minus ROW_NUMBER * INTERVAL '1' DAY
+WITH days AS (
+  SELECT DISTINCT
+         user_id,
+         CAST(login_ts AS DATE) AS d
+  FROM logins
+),
+grouped AS (
+  SELECT user_id,
+         d,
+         d - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY d) * INTERVAL '1' DAY AS grp
+  FROM days
+)
+SELECT user_id,
+       MIN(d) AS start_date,
+       MAX(d) AS end_date,
+       COUNT(*) AS streak_days
+FROM grouped
+GROUP BY user_id, grp
+HAVING COUNT(*) >= 3
+ORDER BY user_id, start_date;
+
+-- Approach 2: LAG flag + running SUM
+WITH days AS (
+  SELECT DISTINCT
+         user_id,
+         CAST(login_ts AS DATE) AS d
+  FROM logins
+),
+flagged AS (
+  SELECT user_id,
+         d,
+         CASE
+           WHEN d = LAG(d) OVER (PARTITION BY user_id ORDER BY d) + INTERVAL '1' DAY THEN 0
+           ELSE 1
+         END AS new_streak
+  FROM days
+),
+grouped AS (
+  SELECT user_id,
+         d,
+         SUM(new_streak) OVER (
+           PARTITION BY user_id
+           ORDER BY d
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS grp
+  FROM flagged
+)
+SELECT user_id,
+       MIN(d) AS start_date,
+       MAX(d) AS end_date,
+       COUNT(*) AS streak_days
+FROM grouped
+GROUP BY user_id, grp
+HAVING COUNT(*) >= 3
+ORDER BY user_id, start_date;
 ```
 
 ## Explanation

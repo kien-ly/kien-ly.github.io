@@ -33,6 +33,26 @@ INSERT INTO events VALUES
 (2,'2026-03-30 09:00');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE events (
+  user_id INTEGER,
+  event_ts TIMESTAMP
+);
+
+INSERT INTO events (user_id, event_ts) VALUES
+  (1, TIMESTAMP '2026-03-01 08:00:00'),
+  (1, TIMESTAMP '2026-03-01 09:00:00'),
+  (2, TIMESTAMP '2026-03-01 10:00:00'),
+  (1, TIMESTAMP '2026-03-02 08:00:00'),
+  (3, TIMESTAMP '2026-03-02 11:00:00'),
+  (2, TIMESTAMP '2026-03-10 12:00:00'),
+  (4, TIMESTAMP '2026-03-29 07:00:00'),
+  (1, TIMESTAMP '2026-03-29 08:00:00'),
+  (2, TIMESTAMP '2026-03-30 09:00:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -75,6 +95,34 @@ SELECT days.d AS day,
 FROM days
 JOIN user_days ud
   ON ud.d BETWEEN DATE(days.d, '-27 days') AND days.d
+GROUP BY days.d
+ORDER BY days.d;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH user_days AS (
+  SELECT DISTINCT
+         user_id,
+         CAST(event_ts AS DATE) AS d
+  FROM events
+),
+days AS (
+  SELECT DISTINCT d
+  FROM user_days
+)
+SELECT days.d AS day,
+       COUNT(DISTINCT CASE WHEN ud.d = days.d THEN ud.user_id END) AS dau,
+       COUNT(DISTINCT ud.user_id) AS mau_28d,
+       ROUND(
+         1.0 * COUNT(DISTINCT CASE WHEN ud.d = days.d THEN ud.user_id END)
+             / COUNT(DISTINCT ud.user_id),
+         2
+       ) AS stickiness
+FROM days
+INNER JOIN user_days AS ud
+  ON ud.d BETWEEN days.d - INTERVAL '27' DAY AND days.d
 GROUP BY days.d
 ORDER BY days.d;
 ```

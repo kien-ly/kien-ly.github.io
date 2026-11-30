@@ -25,6 +25,25 @@ INSERT INTO activity VALUES
 (3,'2026-08-03 12:00'),(2,'2026-08-03 13:00'),(4,'2026-08-05 08:00'),(5,'2026-08-05 09:00'),(1,'2026-08-05 10:00');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE activity (
+  user_id INTEGER,
+  ts TIMESTAMP
+);
+
+INSERT INTO activity (user_id, ts) VALUES
+  (1, TIMESTAMP '2026-08-01 10:00:00'),
+  (2, TIMESTAMP '2026-08-01 11:00:00'),
+  (1, TIMESTAMP '2026-08-02 09:00:00'),
+  (3, TIMESTAMP '2026-08-03 12:00:00'),
+  (2, TIMESTAMP '2026-08-03 13:00:00'),
+  (4, TIMESTAMP '2026-08-05 08:00:00'),
+  (5, TIMESTAMP '2026-08-05 09:00:00'),
+  (1, TIMESTAMP '2026-08-05 10:00:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -69,6 +88,47 @@ WITH RECURSIVE first_seen AS (
 )
 SELECT day, new_users,
        SUM(new_users) OVER (ORDER BY day ROWS UNBOUNDED PRECEDING) AS cumulative_users
+FROM daily
+ORDER BY day;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH RECURSIVE first_seen AS (
+  SELECT user_id,
+         MIN(CAST(ts AS DATE)) AS d
+  FROM activity
+  GROUP BY user_id
+),
+bounds AS (
+  SELECT MIN(CAST(ts AS DATE)) AS lo,
+         MAX(CAST(ts AS DATE)) AS hi
+  FROM activity
+),
+days (day) AS (
+  SELECT lo
+  FROM bounds
+  UNION ALL
+  SELECT CAST(d.day + INTERVAL '1' DAY AS DATE)
+  FROM days AS d
+  INNER JOIN bounds AS b
+    ON d.day < b.hi
+),
+daily AS (
+  SELECT days.day,
+         COUNT(f.user_id) AS new_users
+  FROM days
+  LEFT JOIN first_seen AS f
+    ON f.d = days.day
+  GROUP BY days.day
+)
+SELECT day,
+       new_users,
+       SUM(new_users) OVER (
+         ORDER BY day
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS cumulative_users
 FROM daily
 ORDER BY day;
 ```

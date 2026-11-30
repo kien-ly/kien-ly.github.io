@@ -34,6 +34,29 @@ INSERT INTO activity VALUES
 (5,'2026-01-20'),(5,'2026-04-28');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE activity (
+  user_id INTEGER,
+  day DATE
+);
+
+INSERT INTO activity (user_id, day) VALUES
+  (1, DATE '2026-01-05'),
+  (1, DATE '2026-02-10'),
+  (1, DATE '2026-03-03'),
+  (1, DATE '2026-04-01'),
+  (2, DATE '2026-01-09'),
+  (2, DATE '2026-03-15'),
+  (3, DATE '2026-02-01'),
+  (3, DATE '2026-02-20'),
+  (4, DATE '2026-03-03'),
+  (4, DATE '2026-04-04'),
+  (5, DATE '2026-01-20'),
+  (5, DATE '2026-04-28');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -83,6 +106,64 @@ SELECT printf('%04d-%02d', (mi - 1) / 12, (mi - 1) % 12 + 1) AS month,
        SUM(prev_active AND NOT now_active)                     AS churned
 FROM grid
 GROUP BY mi
+ORDER BY mi;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH RECURSIVE months (month_start) AS (
+  SELECT DATE '2026-02-01'
+  UNION ALL
+  SELECT CAST(month_start + INTERVAL '1' MONTH AS DATE)
+  FROM months
+  WHERE month_start < DATE '2026-04-01'
+),
+user_months AS (
+  SELECT DISTINCT
+         user_id,
+         EXTRACT(YEAR FROM day) * 12 + EXTRACT(MONTH FROM day) AS mi
+  FROM activity
+),
+firsts AS (
+  SELECT user_id,
+         MIN(mi) AS first_mi
+  FROM user_months
+  GROUP BY user_id
+),
+month_idx AS (
+  SELECT SUBSTRING(CAST(month_start AS VARCHAR(10)) FROM 1 FOR 7) AS month,
+         EXTRACT(YEAR FROM month_start) * 12 + EXTRACT(MONTH FROM month_start) AS mi
+  FROM months
+),
+grid AS (
+  SELECT m.month,
+         m.mi,
+         f.user_id,
+         f.first_mi,
+         CASE
+           WHEN EXISTS (
+             SELECT 1 FROM user_months AS um
+             WHERE um.user_id = f.user_id AND um.mi = m.mi
+           ) THEN 1 ELSE 0
+         END AS now_active,
+         CASE
+           WHEN EXISTS (
+             SELECT 1 FROM user_months AS um
+             WHERE um.user_id = f.user_id AND um.mi = m.mi - 1
+           ) THEN 1 ELSE 0
+         END AS prev_active
+  FROM month_idx AS m
+  CROSS JOIN firsts AS f
+  WHERE f.first_mi <= m.mi
+)
+SELECT month,
+       SUM(CASE WHEN now_active = 1 AND first_mi = mi THEN 1 ELSE 0 END) AS "new",
+       SUM(CASE WHEN now_active = 1 AND prev_active = 1 THEN 1 ELSE 0 END) AS retained,
+       SUM(CASE WHEN now_active = 1 AND prev_active = 0 AND first_mi < mi THEN 1 ELSE 0 END) AS resurrected,
+       SUM(CASE WHEN prev_active = 1 AND now_active = 0 THEN 1 ELSE 0 END) AS churned
+FROM grid
+GROUP BY mi, month
 ORDER BY mi;
 ```
 

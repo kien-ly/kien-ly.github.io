@@ -24,6 +24,25 @@ INSERT INTO employees VALUES
 (1,'Ada',NULL),(2,'Ben',1),(3,'Cy',1),(4,'Di',2),(5,'Ed',2),(6,'Flo',4),(7,'Gus',3);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE employees (
+  id INTEGER PRIMARY KEY,
+  name VARCHAR(100),
+  manager_id INTEGER
+);
+
+INSERT INTO employees (id, name, manager_id) VALUES
+  (1, 'Ada', NULL),
+  (2, 'Ben', 1),
+  (3, 'Cy',  1),
+  (4, 'Di',  2),
+  (5, 'Ed',  2),
+  (6, 'Flo', 4),
+  (7, 'Gus', 3);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -68,6 +87,44 @@ WITH RECURSIVE tree(id, name, depth, path) AS (
 SELECT t.name, t.depth, t.path,
        (SELECT COUNT(*) FROM pairs p WHERE p.ancestor = t.id) AS total_reports
 FROM tree t
+ORDER BY t.path;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Explicit VARCHAR(1000) cast ensures anchor and recursive column types match strictly in ANSI SQL
+WITH RECURSIVE tree (id, name, depth, path) AS (
+  SELECT id,
+         name,
+         0,
+         CAST(name AS VARCHAR(1000))
+  FROM employees
+  WHERE manager_id IS NULL
+  UNION ALL
+  SELECT e.id,
+         e.name,
+         t.depth + 1,
+         CAST(t.path || ' > ' || e.name AS VARCHAR(1000))
+  FROM employees AS e
+  INNER JOIN tree AS t
+    ON e.manager_id = t.id
+),
+pairs (ancestor, descendant) AS (
+  SELECT manager_id, id
+  FROM employees
+  WHERE manager_id IS NOT NULL
+  UNION ALL
+  SELECT p.ancestor, e.id
+  FROM pairs AS p
+  INNER JOIN employees AS e
+    ON e.manager_id = p.descendant
+)
+SELECT t.name,
+       t.depth,
+       t.path,
+       (SELECT COUNT(*) FROM pairs AS p WHERE p.ancestor = t.id) AS total_reports
+FROM tree AS t
 ORDER BY t.path;
 ```
 

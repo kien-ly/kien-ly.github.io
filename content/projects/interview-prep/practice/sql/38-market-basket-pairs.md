@@ -29,6 +29,32 @@ INSERT INTO order_lines VALUES
 (6,'bread'),(6,'bread');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE order_lines (
+  order_id INTEGER,
+  product VARCHAR(100)
+);
+
+INSERT INTO order_lines (order_id, product) VALUES
+  (1, 'bread'),
+  (1, 'butter'),
+  (1, 'milk'),
+  (2, 'bread'),
+  (2, 'butter'),
+  (3, 'bread'),
+  (3, 'jam'),
+  (3, 'butter'),
+  (4, 'milk'),
+  (4, 'cereal'),
+  (5, 'milk'),
+  (5, 'cereal'),
+  (5, 'bread'),
+  (6, 'bread'),
+  (6, 'bread');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -69,6 +95,40 @@ SELECT p.product_a, p.product_b, p.orders_together,
        ROUND(1.0 * p.orders_together / i.n, 2) AS confidence_a_to_b
 FROM pairs p JOIN item_orders i ON i.product = p.product_a
 ORDER BY p.orders_together DESC, p.product_a, p.product_b;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH lines AS (
+  SELECT DISTINCT order_id, product
+  FROM order_lines
+),
+pairs AS (
+  SELECT a.product AS product_a,
+         b.product AS product_b,
+         COUNT(*) AS orders_together
+  FROM lines AS a
+  INNER JOIN lines AS b
+    ON a.order_id = b.order_id
+   AND a.product < b.product
+  GROUP BY a.product, b.product
+  HAVING COUNT(*) >= 2
+),
+item_orders AS (
+  SELECT product,
+         COUNT(*) AS n
+  FROM lines
+  GROUP BY product
+)
+SELECT p.product_a,
+       p.product_b,
+       p.orders_together,
+       ROUND(1.0 * p.orders_together / i.n, 2) AS confidence_a_to_b
+FROM pairs AS p
+INNER JOIN item_orders AS i
+  ON i.product = p.product_a
+ORDER BY p.orders_together DESC, p.product_a ASC, p.product_b ASC;
 ```
 
 ## Explanation

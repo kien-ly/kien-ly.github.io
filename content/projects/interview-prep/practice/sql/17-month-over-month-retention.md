@@ -28,6 +28,28 @@ INSERT INTO activity VALUES
 (5,'2026-03-05');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE activity (
+  user_id INTEGER,
+  activity_date DATE
+);
+
+INSERT INTO activity (user_id, activity_date) VALUES
+  (1, DATE '2026-01-03'),
+  (1, DATE '2026-01-20'),
+  (1, DATE '2026-02-11'),
+  (1, DATE '2026-03-02'),
+  (2, DATE '2026-01-15'),
+  (2, DATE '2026-03-09'),
+  (3, DATE '2026-01-28'),
+  (3, DATE '2026-02-01'),
+  (4, DATE '2026-02-14'),
+  (4, DATE '2026-03-30'),
+  (5, DATE '2026-03-05');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -66,6 +88,29 @@ LEFT JOIN um b ON b.user_id = a.user_id AND b.m = DATE(a.m, '+1 month')
 WHERE a.m < (SELECT MAX(m) FROM um)
 GROUP BY a.m
 ORDER BY a.m;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH user_months AS (
+  SELECT DISTINCT
+         user_id,
+         EXTRACT(YEAR FROM activity_date) * 12 + EXTRACT(MONTH FROM activity_date) AS mi,
+         SUBSTRING(CAST(activity_date AS VARCHAR(10)) FROM 1 FOR 7) AS month_str
+  FROM activity
+)
+SELECT a.month_str AS month,
+       COUNT(*) AS active_users,
+       COUNT(b.user_id) AS retained_next_month,
+       ROUND(100.0 * COUNT(b.user_id) / COUNT(*), 1) AS retention_pct
+FROM user_months AS a
+LEFT JOIN user_months AS b
+  ON b.user_id = a.user_id
+ AND b.mi = a.mi + 1
+WHERE a.mi < (SELECT MAX(mi) FROM user_months)
+GROUP BY a.mi, a.month_str
+ORDER BY a.mi;
 ```
 
 ## Explanation

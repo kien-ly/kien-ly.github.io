@@ -26,6 +26,31 @@ INSERT INTO activity VALUES
 (3,'2026-02-27'),(3,'2026-02-28'),(3,'2026-03-01'),(3,'2026-03-03'),(3,'2026-03-04'),(3,'2026-03-05');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE activity (
+  user_id INTEGER,
+  day DATE
+);
+
+INSERT INTO activity (user_id, day) VALUES
+  (1, DATE '2026-01-01'),
+  (1, DATE '2026-01-02'),
+  (1, DATE '2026-01-04'),
+  (1, DATE '2026-01-05'),
+  (1, DATE '2026-01-06'),
+  (1, DATE '2026-01-06'),
+  (2, DATE '2026-01-10'),
+  (2, DATE '2026-01-12'),
+  (3, DATE '2026-02-27'),
+  (3, DATE '2026-02-28'),
+  (3, DATE '2026-03-01'),
+  (3, DATE '2026-03-03'),
+  (3, DATE '2026-03-04'),
+  (3, DATE '2026-03-05');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -66,6 +91,47 @@ g AS (
   FROM islands
 )
 SELECT user_id, streak_start, streak_end, length FROM ranked WHERE rn = 1 ORDER BY user_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH d AS (
+  SELECT DISTINCT user_id, day
+  FROM activity
+),
+g AS (
+  SELECT user_id,
+         day,
+         day - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) * INTERVAL '1' DAY AS grp
+  FROM d
+),
+islands AS (
+  SELECT user_id,
+         MIN(day) AS streak_start,
+         MAX(day) AS streak_end,
+         COUNT(*) AS length
+  FROM g
+  GROUP BY user_id, grp
+),
+ranked AS (
+  SELECT user_id,
+         streak_start,
+         streak_end,
+         length,
+         ROW_NUMBER() OVER (
+           PARTITION BY user_id
+           ORDER BY length DESC, streak_start ASC
+         ) AS rn
+  FROM islands
+)
+SELECT user_id,
+       streak_start,
+       streak_end,
+       length
+FROM ranked
+WHERE rn = 1
+ORDER BY user_id;
 ```
 
 ## Explanation

@@ -62,6 +62,27 @@ SELECT user_id, MIN(login_date) AS start_date, MAX(login_date) AS end_date, COUN
 FROM g GROUP BY user_id, grp;
 ```
 
+**ANSI SQL Standard**
+
+```sql
+WITH d AS (
+  SELECT DISTINCT user_id, login_date
+  FROM logins
+),
+g AS (
+  SELECT user_id,
+         login_date,
+         login_date - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) * INTERVAL '1' DAY AS grp
+  FROM d
+)
+SELECT user_id,
+       MIN(login_date) AS start_date,
+       MAX(login_date) AS end_date,
+       COUNT(*) AS days
+FROM g
+GROUP BY user_id, grp;
+```
+
 **Variant: islands of equal status** (e.g. machine state runs): use the *difference of two row numbers*:
 ```sql
 ROW_NUMBER() OVER (PARTITION BY machine ORDER BY ts)
@@ -88,6 +109,37 @@ SELECT *, SUM(is_new) OVER (PARTITION BY user_id ORDER BY ts ROWS UNBOUNDED PREC
 FROM flagged;
 ```
 
+**ANSI SQL Standard**
+
+```sql
+WITH lagged AS (
+  SELECT event_id,
+         user_id,
+         ts,
+         LAG(ts) OVER (PARTITION BY user_id ORDER BY ts) AS prev_ts
+  FROM events
+),
+flagged AS (
+  SELECT event_id,
+         user_id,
+         ts,
+         CASE
+           WHEN prev_ts IS NULL OR ts > prev_ts + INTERVAL '30' MINUTE THEN 1
+           ELSE 0
+         END AS is_new
+  FROM lagged
+)
+SELECT event_id,
+       user_id,
+       ts,
+       SUM(is_new) OVER (
+         PARTITION BY user_id
+         ORDER BY ts
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS session_no
+FROM flagged;
+```
+
 Follow-ups: max session length (also split sessions > 24 h), sessions crossing midnight (assign to start date), streaming version (session windows).
 
 ## 3. Deduplication
@@ -98,6 +150,22 @@ SELECT * FROM (
   FROM raw
 ) WHERE rn = 1;
 -- Snowflake/Databricks/BigQuery: ... QUALIFY ROW_NUMBER() OVER (...) = 1
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ranked AS (
+  SELECT t.*,
+         ROW_NUMBER() OVER (
+           PARTITION BY t.business_key
+           ORDER BY t.updated_at DESC, t._ingest_id DESC
+         ) AS rn
+  FROM raw AS t
+)
+SELECT *
+FROM ranked
+WHERE rn = 1;
 ```
 
 Know the alternatives and their costs:
@@ -113,6 +181,23 @@ SELECT * FROM (
          DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS r
   FROM employees
 ) WHERE r <= 3;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ranked_employees AS (
+  SELECT department,
+         employee,
+         salary,
+         DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS r
+  FROM employees
+)
+SELECT department,
+       employee,
+       salary
+FROM ranked_employees
+WHERE r <= 3;
 ```
 Clarify ties: "top 3 salaries" (DENSE_RANK) vs "top 3 employees" (ROW_NUMBER, with a tie-breaker) vs "3 highest earners including ties at the boundary" (RANK).
 
@@ -159,6 +244,47 @@ SELECT cohort_month, month_n, COUNT(*) AS users,
 FROM act GROUP BY cohort_month, month_n ORDER BY cohort_month, month_n;
 ```
 
+**ANSI SQL Standard**
+
+```sql
+WITH user_months AS (
+  SELECT DISTINCT
+         user_id,
+         EXTRACT(YEAR FROM activity_date) * 12 + EXTRACT(MONTH FROM activity_date) AS mi,
+         SUBSTRING(CAST(activity_date AS VARCHAR(10)) FROM 1 FOR 7) AS month_str
+  FROM activity
+),
+cohort AS (
+  SELECT user_id,
+         MIN(mi) AS cohort_mi,
+         MIN(month_str) AS cohort_month
+  FROM user_months
+  GROUP BY user_id
+),
+act AS (
+  SELECT um.user_id,
+         c.cohort_month,
+         um.mi - c.cohort_mi AS month_n
+  FROM user_months AS um
+  INNER JOIN cohort AS c
+    ON c.user_id = um.user_id
+)
+SELECT cohort_month,
+       month_n,
+       COUNT(*) AS users,
+       ROUND(
+         100.0 * COUNT(*) / FIRST_VALUE(COUNT(*)) OVER (
+           PARTITION BY cohort_month
+           ORDER BY month_n
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ),
+         1
+       ) AS pct
+FROM act
+GROUP BY cohort_month, month_n
+ORDER BY cohort_month, month_n;
+```
+
 Related metrics: **DAU/MAU stickiness**, **N-day retention** (active exactly on day N vs on-or-after day N, "unbounded"), **churned / resurrected / new** user classification (compare activity in the current vs previous period).
 
 ## 7. Anti-joins and semi-joins
@@ -200,6 +326,32 @@ WITH RECURSIVE chain(employee_id, manager_id, depth, path) AS (
 )
 SELECT * FROM chain;
 ```
+
+**ANSI SQL Standard**
+
+```sql
+WITH RECURSIVE chain (employee_id, manager_id, depth, path) AS (
+  SELECT employee_id,
+         manager_id,
+         0,
+         CAST(employee_id AS VARCHAR(1000))
+  FROM employees
+  WHERE manager_id IS NULL
+  UNION ALL
+  SELECT e.employee_id,
+         e.manager_id,
+         c.depth + 1,
+         CAST(c.path || '>' || CAST(e.employee_id AS VARCHAR(20)) AS VARCHAR(1000))
+  FROM employees AS e
+  INNER JOIN chain AS c
+    ON e.manager_id = c.employee_id
+)
+SELECT employee_id,
+       manager_id,
+       depth,
+       path
+FROM chain;
+```
 Uses: org charts, bill of materials, category trees, generating date series, graph reachability (guard against cycles with a depth limit or path check). Spark SQL supports recursive CTEs only in recent versions; otherwise iterate in PySpark or use GraphFrames.
 
 ## 10. Intervals: overlap, merge, concurrency
@@ -220,6 +372,38 @@ WITH o AS (
 SELECT user_id, MIN(start_ts) AS start_ts, MAX(end_ts) AS end_ts FROM g GROUP BY user_id, grp;
 ```
 
+**ANSI SQL Standard**
+
+```sql
+WITH o AS (
+  SELECT user_id,
+         start_ts,
+         end_ts,
+         MAX(end_ts) OVER (
+           PARTITION BY user_id
+           ORDER BY start_ts, end_ts
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+         ) AS prev_max_end
+  FROM subscriptions
+),
+g AS (
+  SELECT user_id,
+         start_ts,
+         end_ts,
+         SUM(CASE WHEN prev_max_end IS NULL OR start_ts > prev_max_end THEN 1 ELSE 0 END) OVER (
+           PARTITION BY user_id
+           ORDER BY start_ts, end_ts
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS grp
+  FROM o
+)
+SELECT user_id,
+       MIN(start_ts) AS start_ts,
+       MAX(end_ts) AS end_ts
+FROM g
+GROUP BY user_id, grp;
+```
+
 **Max concurrency** (peak concurrent sessions/calls): turn intervals into +1/−1 events and take a running sum:
 ```sql
 WITH ev AS (
@@ -230,6 +414,27 @@ WITH ev AS (
 SELECT MAX(concurrent) FROM (
   SELECT SUM(delta) OVER (ORDER BY ts, delta ROWS UNBOUNDED PRECEDING) AS concurrent FROM ev
 );   -- ORDER BY ts, delta: process ends (−1) before starts (+1) at the same timestamp
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ev AS (
+  SELECT start_ts AS ts, 1 AS delta
+  FROM calls
+  UNION ALL
+  SELECT end_ts AS ts, -1 AS delta
+  FROM calls
+),
+running AS (
+  SELECT SUM(delta) OVER (
+           ORDER BY ts, delta
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS concurrent
+  FROM ev
+)
+SELECT MAX(concurrent) AS peak_concurrent
+FROM running;
 ```
 
 ## 11. Date spines and densification
@@ -244,6 +449,26 @@ FROM days LEFT JOIN orders o ON o.order_date = days.d
 GROUP BY days.d;
 -- Postgres: generate_series(...) · Spark: sequence() + explode() · Snowflake: GENERATOR / date dimension
 ```
+
+**ANSI SQL Standard**
+
+```sql
+WITH RECURSIVE days (d) AS (
+  SELECT DATE '2026-01-01'
+  UNION ALL
+  SELECT CAST(d + INTERVAL '1' DAY AS DATE)
+  FROM days
+  WHERE d < DATE '2026-01-31'
+)
+SELECT days.d,
+       COALESCE(SUM(o.amount), 0) AS revenue
+FROM days
+LEFT JOIN orders AS o
+  ON o.order_date = days.d
+GROUP BY days.d
+ORDER BY days.d;
+```
+
 In production, use a **date dimension table** rather than generating one per query.
 
 ## 12. Percentiles and median
@@ -256,6 +481,25 @@ SELECT percentile_approx(latency_ms, array(0.5, 0.95)) FROM requests;           
 SELECT AVG(x) FROM (
   SELECT x, ROW_NUMBER() OVER (ORDER BY x) AS rn, COUNT(*) OVER () AS n FROM t
 ) WHERE rn IN ((n + 1) / 2, (n + 2) / 2);
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Option 1: ANSI SQL:2008 ordered-set aggregate
+SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY latency_ms) AS median_latency
+FROM requests;
+
+-- Option 2: Portable ANSI SQL window functions (FLOOR avoids integer-vs-float division differences)
+WITH numbered AS (
+  SELECT x,
+         ROW_NUMBER() OVER (ORDER BY x) AS rn,
+         COUNT(*) OVER () AS n
+  FROM t
+)
+SELECT AVG(1.0 * x) AS median_x
+FROM numbered
+WHERE rn IN (FLOOR((n + 1) / 2.0), FLOOR((n + 2) / 2.0));
 ```
 
 ---

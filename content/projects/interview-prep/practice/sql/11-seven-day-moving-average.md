@@ -25,6 +25,27 @@ INSERT INTO daily_revenue VALUES
 ('2026-05-06',170),('2026-05-07',110),('2026-05-08',200),('2026-05-09',160),('2026-05-10',140);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE daily_revenue (
+  day DATE PRIMARY KEY,
+  revenue INTEGER
+);
+
+INSERT INTO daily_revenue (day, revenue) VALUES
+  (DATE '2026-05-01', 100),
+  (DATE '2026-05-02', 120),
+  (DATE '2026-05-03',  90),
+  (DATE '2026-05-04', 150),
+  (DATE '2026-05-05', 130),
+  (DATE '2026-05-06', 170),
+  (DATE '2026-05-07', 110),
+  (DATE '2026-05-08', 200),
+  (DATE '2026-05-09', 160),
+  (DATE '2026-05-10', 140);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -62,6 +83,21 @@ Count rows in the same frame to know whether it is full.
 SELECT day, revenue,
        ROUND(AVG(revenue) OVER w, 2) AS ma_7,
        CASE WHEN COUNT(*) OVER w = 7 THEN ROUND(AVG(revenue) OVER w, 2) END AS ma_7_full
+FROM daily_revenue
+WINDOW w AS (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+ORDER BY day;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Multiply by 1.0 inside AVG so integer columns are not integer-truncated in strict ANSI SQL engines
+SELECT day,
+       revenue,
+       ROUND(AVG(1.0 * revenue) OVER w, 2) AS ma_7,
+       CASE
+         WHEN COUNT(*) OVER w = 7 THEN ROUND(AVG(1.0 * revenue) OVER w, 2)
+       END AS ma_7_full
 FROM daily_revenue
 WINDOW w AS (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
 ORDER BY day;

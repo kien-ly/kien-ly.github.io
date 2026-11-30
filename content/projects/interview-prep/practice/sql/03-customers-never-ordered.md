@@ -25,6 +25,33 @@ INSERT INTO customers VALUES (1,'Ana'),(2,'Ben'),(3,'Chen'),(4,'Dara');
 INSERT INTO orders VALUES (100,1,25.0),(101,1,10.0),(102,3,99.0),(103,NULL,15.0);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE customers (
+  id INTEGER PRIMARY KEY,
+  name VARCHAR(100)
+);
+
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY,
+  customer_id INTEGER,
+  amount DECIMAL(10, 2)
+);
+
+INSERT INTO customers (id, name) VALUES
+  (1, 'Ana'),
+  (2, 'Ben'),
+  (3, 'Chen'),
+  (4, 'Dara');
+
+INSERT INTO orders (id, customer_id, amount) VALUES
+  (100, 1,    25.00),
+  (101, 1,    10.00),
+  (102, 3,    99.00),
+  (103, NULL, 15.00);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -63,6 +90,28 @@ ORDER BY c.name;
 SELECT c.name
 FROM customers c
 LEFT JOIN orders o ON o.customer_id = c.id
+WHERE o.id IS NULL
+ORDER BY c.name;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Preferred: NULL-safe anti-join with NOT EXISTS
+SELECT c.name
+FROM customers AS c
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM orders AS o
+  WHERE o.customer_id = c.id
+)
+ORDER BY c.name;
+
+-- Alternative: LEFT OUTER JOIN checking the right primary key for NULL
+SELECT c.name
+FROM customers AS c
+LEFT OUTER JOIN orders AS o
+  ON o.customer_id = c.id
 WHERE o.id IS NULL
 ORDER BY c.name;
 ```

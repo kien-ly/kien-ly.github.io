@@ -25,6 +25,25 @@ INSERT INTO employees VALUES
 (4,'Dan','Sales',80000),(5,'Eve','Sales',95000),(6,'Frank','HR',70000);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE employees (
+  id INTEGER PRIMARY KEY,
+  name VARCHAR(100),
+  department VARCHAR(50),
+  salary INTEGER
+);
+
+INSERT INTO employees (id, name, department, salary) VALUES
+  (1, 'Alice', 'Eng',   120000),
+  (2, 'Bob',   'Eng',   120000),
+  (3, 'Carol', 'Eng',    95000),
+  (4, 'Dan',   'Sales',  80000),
+  (5, 'Eve',   'Sales',  95000),
+  (6, 'Frank', 'HR',     70000);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -67,6 +86,35 @@ SELECT (SELECT DISTINCT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSE
 SELECT MAX(salary) AS second_highest FROM (
   SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk FROM employees
 ) WHERE rnk = 2;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Subquery with MAX (SQL-92, returns NULL naturally when missing)
+SELECT MAX(salary) AS second_highest
+FROM employees
+WHERE salary < (SELECT MAX(salary) FROM employees);
+
+-- Approach 2: DENSE_RANK in a CTE (generalises to Nth highest; explicit alias required in ANSI SQL)
+WITH ranked_salaries AS (
+  SELECT salary,
+         DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk
+  FROM employees
+  WHERE salary IS NOT NULL
+)
+SELECT MAX(salary) AS second_highest
+FROM ranked_salaries
+WHERE rnk = 2;
+
+-- Approach 3: ANSI SQL:2008 OFFSET ... FETCH (replaces non-standard LIMIT/OFFSET)
+SELECT (
+  SELECT DISTINCT salary
+  FROM employees
+  WHERE salary IS NOT NULL
+  ORDER BY salary DESC
+  OFFSET 1 ROW FETCH NEXT 1 ROW ONLY
+) AS second_highest;
 ```
 
 ## Explanation

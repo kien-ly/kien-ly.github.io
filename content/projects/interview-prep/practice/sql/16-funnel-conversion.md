@@ -28,6 +28,33 @@ INSERT INTO events VALUES
 (5,'view','2026-05-02 12:00'),(5,'view','2026-05-02 12:30'),(5,'add_to_cart','2026-05-02 12:40'),(5,'purchase','2026-05-02 13:00');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE events (
+  user_id INTEGER,
+  event VARCHAR(50),
+  ts TIMESTAMP
+);
+
+INSERT INTO events (user_id, event, ts) VALUES
+  (1, 'view',        TIMESTAMP '2026-05-01 10:00:00'),
+  (1, 'add_to_cart', TIMESTAMP '2026-05-01 10:05:00'),
+  (1, 'purchase',    TIMESTAMP '2026-05-01 10:20:00'),
+  (2, 'view',        TIMESTAMP '2026-05-01 11:00:00'),
+  (2, 'add_to_cart', TIMESTAMP '2026-05-01 11:30:00'),
+  (3, 'add_to_cart', TIMESTAMP '2026-05-01 09:00:00'),
+  (3, 'view',        TIMESTAMP '2026-05-01 09:10:00'),
+  (3, 'purchase',    TIMESTAMP '2026-05-01 09:20:00'),
+  (4, 'view',        TIMESTAMP '2026-05-01 08:00:00'),
+  (4, 'add_to_cart', TIMESTAMP '2026-05-02 07:00:00'),
+  (4, 'purchase',    TIMESTAMP '2026-05-02 09:00:00'),
+  (5, 'view',        TIMESTAMP '2026-05-02 12:00:00'),
+  (5, 'view',        TIMESTAMP '2026-05-02 12:30:00'),
+  (5, 'add_to_cart', TIMESTAMP '2026-05-02 12:40:00'),
+  (5, 'purchase',    TIMESTAMP '2026-05-02 13:00:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -66,6 +93,37 @@ SELECT COUNT(t_view) AS viewed,
                  AND (julianday(t_buy) - julianday(t_view)) * 24 <= 24 THEN 1 ELSE 0 END) AS purchased,
        ROUND(100.0 * SUM(CASE WHEN t_cart > t_view AND t_buy > t_cart
                  AND (julianday(t_buy) - julianday(t_view)) * 24 <= 24 THEN 1 ELSE 0 END) / COUNT(t_view), 1) AS view_to_purchase_pct
+FROM f;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH f AS (
+  SELECT user_id,
+         MIN(CASE WHEN event = 'view'        THEN ts END) AS t_view,
+         MIN(CASE WHEN event = 'add_to_cart' THEN ts END) AS t_cart,
+         MIN(CASE WHEN event = 'purchase'    THEN ts END) AS t_buy
+  FROM events
+  GROUP BY user_id
+)
+SELECT COUNT(t_view) AS viewed,
+       SUM(CASE WHEN t_cart > t_view THEN 1 ELSE 0 END) AS carted,
+       SUM(CASE
+             WHEN t_cart > t_view
+              AND t_buy  > t_cart
+              AND t_buy <= t_view + INTERVAL '24' HOUR
+             THEN 1 ELSE 0
+           END) AS purchased,
+       ROUND(
+         100.0 * SUM(CASE
+                       WHEN t_cart > t_view
+                        AND t_buy  > t_cart
+                        AND t_buy <= t_view + INTERVAL '24' HOUR
+                       THEN 1 ELSE 0
+                     END) / COUNT(t_view),
+         1
+       ) AS view_to_purchase_pct
 FROM f;
 ```
 

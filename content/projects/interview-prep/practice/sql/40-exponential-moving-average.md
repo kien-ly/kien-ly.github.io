@@ -23,6 +23,23 @@ CREATE TABLE prices (day TEXT, price REAL);
 INSERT INTO prices VALUES ('2026-01-01',10),('2026-01-02',12),('2026-01-05',11),('2026-01-06',15),('2026-01-07',14),('2026-01-08',8);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE prices (
+  day DATE PRIMARY KEY,
+  price DECIMAL(12, 4)
+);
+
+INSERT INTO prices (day, price) VALUES
+  (DATE '2026-01-01', 10.0000),
+  (DATE '2026-01-02', 12.0000),
+  (DATE '2026-01-05', 11.0000),
+  (DATE '2026-01-06', 15.0000),
+  (DATE '2026-01-07', 14.0000),
+  (DATE '2026-01-08',  8.0000);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -62,6 +79,39 @@ WITH RECURSIVE numbered AS (
   FROM ema e JOIN numbered p ON p.n = e.n + 1
 )
 SELECT day, price, ROUND(ema, 2) AS ema FROM ema ORDER BY day;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Explicit DECIMAL(12, 4) cast keeps anchor and recursive member types identical in strict ANSI SQL
+WITH RECURSIVE numbered AS (
+  SELECT day,
+         price,
+         ROW_NUMBER() OVER (ORDER BY day) AS n
+  FROM prices
+),
+ema (n, day, price, ema) AS (
+  SELECT n,
+         day,
+         price,
+         CAST(price AS DECIMAL(12, 4))
+  FROM numbered
+  WHERE n = 1
+  UNION ALL
+  SELECT p.n,
+         p.day,
+         p.price,
+         CAST(0.5 * p.price + 0.5 * e.ema AS DECIMAL(12, 4))
+  FROM ema AS e
+  INNER JOIN numbered AS p
+    ON p.n = e.n + 1
+)
+SELECT day,
+       ROUND(price, 2) AS price,
+       ROUND(ema, 2) AS ema
+FROM ema
+ORDER BY day;
 ```
 
 ## Explanation

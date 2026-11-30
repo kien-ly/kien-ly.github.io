@@ -29,6 +29,24 @@ INSERT INTO orders VALUES
 ('2026-01-05',150),('2026-01-20',50),('2026-02-14',210),('2026-03-30',180);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders (
+  order_date DATE,
+  amount INTEGER
+);
+
+INSERT INTO orders (order_date, amount) VALUES
+  (DATE '2025-01-15', 100),
+  (DATE '2025-02-10', 120),
+  (DATE '2025-03-03',  90),
+  (DATE '2026-01-05', 150),
+  (DATE '2026-01-20',  50),
+  (DATE '2026-02-14', 210),
+  (DATE '2026-03-30', 180);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -72,6 +90,38 @@ FROM monthly m
 LEFT JOIN monthly ly
   ON ly.month = strftime('%Y-%m', DATE(m.month || '-01', '-1 year'))
 ORDER BY m.month;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH monthly AS (
+  SELECT EXTRACT(YEAR FROM order_date) AS yr,
+         EXTRACT(MONTH FROM order_date) AS mo,
+         SUBSTRING(CAST(order_date AS VARCHAR(10)) FROM 1 FOR 7) AS month_str,
+         SUM(amount) AS revenue
+  FROM orders
+  GROUP BY EXTRACT(YEAR FROM order_date),
+           EXTRACT(MONTH FROM order_date),
+           SUBSTRING(CAST(order_date AS VARCHAR(10)) FROM 1 FOR 7)
+),
+compared AS (
+  SELECT m.month_str AS month,
+         m.revenue,
+         LAG(m.revenue) OVER (ORDER BY m.yr, m.mo) AS prev_month_revenue,
+         ly.revenue AS prev_year_revenue
+  FROM monthly AS m
+  LEFT JOIN monthly AS ly
+    ON ly.yr = m.yr - 1
+   AND ly.mo = m.mo
+)
+SELECT month,
+       revenue,
+       prev_month_revenue,
+       ROUND(100.0 * (revenue - prev_month_revenue) / prev_month_revenue, 1) AS mom_pct,
+       ROUND(100.0 * (revenue - prev_year_revenue) / prev_year_revenue, 1) AS yoy_pct
+FROM compared
+ORDER BY month;
 ```
 
 ## Explanation

@@ -25,6 +25,25 @@ INSERT INTO orders VALUES
 (4, 2, '2026-01-02', 300),(5, 2, '2026-01-09', 20),(6, 1, '2026-02-01', 75);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders (
+  order_id INTEGER PRIMARY KEY,
+  customer_id INTEGER,
+  order_date DATE,
+  amount INTEGER
+);
+
+INSERT INTO orders (order_id, customer_id, order_date, amount) VALUES
+  (1, 1, DATE '2026-01-01', 100),
+  (2, 1, DATE '2026-01-05',  50),
+  (3, 1, DATE '2026-01-05',  25),
+  (4, 2, DATE '2026-01-02', 300),
+  (5, 2, DATE '2026-01-09',  20),
+  (6, 1, DATE '2026-02-01',  75);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -59,6 +78,22 @@ SELECT customer_id, order_id, order_date, amount,
        SUM(amount) OVER (PARTITION BY customer_id
                          ORDER BY order_date, order_id
                          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total
+FROM orders
+ORDER BY customer_id, order_date, order_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+SELECT customer_id,
+       order_id,
+       order_date,
+       amount,
+       SUM(amount) OVER (
+         PARTITION BY customer_id
+         ORDER BY order_date ASC, order_id ASC
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS running_total
 FROM orders
 ORDER BY customer_id, order_date, order_id;
 ```

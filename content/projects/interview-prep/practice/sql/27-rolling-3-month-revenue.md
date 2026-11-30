@@ -25,6 +25,25 @@ INSERT INTO orders VALUES
 (2,'2026-03-03',300),(2,'2026-04-04',30);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders (
+  customer_id INTEGER,
+  order_date DATE,
+  amount INTEGER
+);
+
+INSERT INTO orders (customer_id, order_date, amount) VALUES
+  (1, DATE '2026-01-05', 100),
+  (1, DATE '2026-01-25',  50),
+  (1, DATE '2026-02-10',  70),
+  (1, DATE '2026-05-02',  40),
+  (1, DATE '2026-06-15',  10),
+  (2, DATE '2026-03-03', 300),
+  (2, DATE '2026-04-04',  30);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -65,6 +84,31 @@ WITH monthly AS (
 SELECT customer_id, month, revenue,
        SUM(revenue) OVER (PARTITION BY customer_id ORDER BY mi
                           RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS rolling_3m
+FROM monthly
+ORDER BY customer_id, month;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH monthly AS (
+  SELECT customer_id,
+         SUBSTRING(CAST(order_date AS VARCHAR(10)) FROM 1 FOR 7) AS month,
+         EXTRACT(YEAR FROM order_date) * 12 + EXTRACT(MONTH FROM order_date) AS mi,
+         SUM(amount) AS revenue
+  FROM orders
+  GROUP BY customer_id,
+           SUBSTRING(CAST(order_date AS VARCHAR(10)) FROM 1 FOR 7),
+           EXTRACT(YEAR FROM order_date) * 12 + EXTRACT(MONTH FROM order_date)
+)
+SELECT customer_id,
+       month,
+       revenue,
+       SUM(revenue) OVER (
+         PARTITION BY customer_id
+         ORDER BY mi
+         RANGE BETWEEN 2 PRECEDING AND CURRENT ROW
+       ) AS rolling_3m
 FROM monthly
 ORDER BY customer_id, month;
 ```

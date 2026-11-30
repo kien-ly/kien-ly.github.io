@@ -25,6 +25,26 @@ INSERT INTO readings VALUES
 ('B','2026-07-01 00:00',NULL),('B','2026-07-01 00:01',20.0),('B','2026-07-01 00:02',NULL);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE readings (
+  device_id VARCHAR(50),
+  ts TIMESTAMP,
+  value DECIMAL(10, 2)
+);
+
+INSERT INTO readings (device_id, ts, value) VALUES
+  ('A', TIMESTAMP '2026-07-01 00:00:00', 10.5),
+  ('A', TIMESTAMP '2026-07-01 00:01:00', NULL),
+  ('A', TIMESTAMP '2026-07-01 00:02:00', NULL),
+  ('A', TIMESTAMP '2026-07-01 00:03:00', 11.0),
+  ('A', TIMESTAMP '2026-07-01 00:04:00', NULL),
+  ('B', TIMESTAMP '2026-07-01 00:00:00', NULL),
+  ('B', TIMESTAMP '2026-07-01 00:01:00', 20.0),
+  ('B', TIMESTAMP '2026-07-01 00:02:00', NULL);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -64,6 +84,41 @@ WITH g AS (
 SELECT device_id, ts, value,
        MAX(value) OVER (PARTITION BY device_id, grp) AS filled_value
 FROM g
+ORDER BY device_id, ts;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Portable ANSI SQL running-COUNT group key (works on engines without IGNORE NULLS)
+WITH g AS (
+  SELECT device_id,
+         ts,
+         value,
+         COUNT(value) OVER (
+           PARTITION BY device_id
+           ORDER BY ts
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS grp
+  FROM readings
+)
+SELECT device_id,
+       ts,
+       value,
+       MAX(value) OVER (PARTITION BY device_id, grp) AS filled_value
+FROM g
+ORDER BY device_id, ts;
+
+-- Approach 2: ANSI SQL:2011 IGNORE NULLS
+SELECT device_id,
+       ts,
+       value,
+       LAST_VALUE(value) IGNORE NULLS OVER (
+         PARTITION BY device_id
+         ORDER BY ts
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS filled_value
+FROM readings
 ORDER BY device_id, ts;
 ```
 

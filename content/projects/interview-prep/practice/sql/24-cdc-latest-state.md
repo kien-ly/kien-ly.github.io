@@ -33,6 +33,31 @@ INSERT INTO orders_cdc VALUES
 (4,'c','NEW',20,40,'2026-01-01 10:21');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE orders_cdc (
+  order_id INTEGER,
+  op CHAR(1),
+  status VARCHAR(50),
+  amount INTEGER,
+  lsn BIGINT,
+  ingested_at TIMESTAMP
+);
+
+INSERT INTO orders_cdc (order_id, op, status, amount, lsn, ingested_at) VALUES
+  (1, 'c', 'NEW',     100, 10, TIMESTAMP '2026-01-01 10:00:00'),
+  (1, 'u', 'PAID',    100, 15, TIMESTAMP '2026-01-01 10:05:00'),
+  (2, 'c', 'NEW',      50, 11, TIMESTAMP '2026-01-01 10:01:00'),
+  (1, 'u', 'SHIPPED', 100, 22, TIMESTAMP '2026-01-01 10:09:00'),
+  (1, 'u', 'PAID',    100, 15, TIMESTAMP '2026-01-01 10:10:00'),
+  (3, 'c', 'NEW',      75, 12, TIMESTAMP '2026-01-01 10:02:00'),
+  (3, 'd', NULL,     NULL, 30, TIMESTAMP '2026-01-01 10:11:00'),
+  (2, 'u', 'PAID',     55, 25, TIMESTAMP '2026-01-01 10:12:00'),
+  (4, 'u', 'PAID',     20, 41, TIMESTAMP '2026-01-01 10:20:00'),
+  (4, 'c', 'NEW',      20, 40, TIMESTAMP '2026-01-01 10:21:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -67,6 +92,29 @@ WITH latest AS (
 SELECT order_id, status, amount
 FROM latest
 WHERE rn = 1 AND op <> 'd'
+ORDER BY order_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH latest AS (
+  SELECT order_id,
+         op,
+         status,
+         amount,
+         ROW_NUMBER() OVER (
+           PARTITION BY order_id
+           ORDER BY lsn DESC, ingested_at DESC
+         ) AS rn
+  FROM orders_cdc
+)
+SELECT order_id,
+       status,
+       amount
+FROM latest
+WHERE rn = 1
+  AND op <> 'd'
 ORDER BY order_id;
 ```
 

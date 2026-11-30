@@ -26,6 +26,27 @@ INSERT INTO sales VALUES
 ('AMER','2026-01-05',300),('AMER','2026-02-07',100),('AMER','2026-02-28',25),('AMER','2026-04-01',999);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE sales (
+  region VARCHAR(50),
+  sale_date DATE,
+  amount INTEGER
+);
+
+INSERT INTO sales (region, sale_date, amount) VALUES
+  ('EMEA', DATE '2026-01-10', 100),
+  ('EMEA', DATE '2026-01-20',  50),
+  ('EMEA', DATE '2026-03-05',  70),
+  ('APAC', DATE '2026-02-14', 200),
+  ('APAC', DATE '2026-03-01',  30),
+  ('AMER', DATE '2026-01-05', 300),
+  ('AMER', DATE '2026-02-07', 100),
+  ('AMER', DATE '2026-02-28',  25),
+  ('AMER', DATE '2026-04-01', 999);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -71,6 +92,50 @@ SELECT * FROM (
   SELECT 'TOTAL', SUM(jan), SUM(feb), SUM(mar), SUM(q1_total) FROM by_region
 )
 ORDER BY region = 'TOTAL', region;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Conditional aggregation + UNION ALL (explicit CASE sort, no boolean ORDER BY)
+WITH by_region AS (
+  SELECT region,
+         SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 1 THEN amount ELSE 0 END) AS jan,
+         SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 2 THEN amount ELSE 0 END) AS feb,
+         SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 3 THEN amount ELSE 0 END) AS mar,
+         SUM(amount) AS q1_total
+  FROM sales
+  WHERE sale_date >= DATE '2026-01-01'
+    AND sale_date <  DATE '2026-04-01'
+  GROUP BY region
+),
+combined AS (
+  SELECT region, jan, feb, mar, q1_total, 0 AS is_total
+  FROM by_region
+  UNION ALL
+  SELECT 'TOTAL' AS region,
+         SUM(jan) AS jan,
+         SUM(feb) AS feb,
+         SUM(mar) AS mar,
+         SUM(q1_total) AS q1_total,
+         1 AS is_total
+  FROM by_region
+)
+SELECT region, jan, feb, mar, q1_total
+FROM combined
+ORDER BY is_total ASC, region ASC;
+
+-- Approach 2: ANSI SQL:1999 GROUP BY ROLLUP + GROUPING()
+SELECT CASE WHEN GROUPING(region) = 1 THEN 'TOTAL' ELSE region END AS region,
+       SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 1 THEN amount ELSE 0 END) AS jan,
+       SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 2 THEN amount ELSE 0 END) AS feb,
+       SUM(CASE WHEN EXTRACT(MONTH FROM sale_date) = 3 THEN amount ELSE 0 END) AS mar,
+       SUM(amount) AS q1_total
+FROM sales
+WHERE sale_date >= DATE '2026-01-01'
+  AND sale_date <  DATE '2026-04-01'
+GROUP BY ROLLUP (region)
+ORDER BY GROUPING(region) ASC, region ASC;
 ```
 
 ## Explanation

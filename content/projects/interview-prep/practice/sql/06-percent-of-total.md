@@ -25,6 +25,25 @@ INSERT INTO sales VALUES
 ('desk','furniture',400),('chair','furniture',150),('chair','furniture',50),('lamp','furniture',400);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE sales (
+  product VARCHAR(100),
+  category VARCHAR(100),
+  revenue INTEGER
+);
+
+INSERT INTO sales (product, category, revenue) VALUES
+  ('laptop', 'electronics', 1200),
+  ('laptop', 'electronics',  800),
+  ('phone',  'electronics', 1000),
+  ('desk',   'furniture',    400),
+  ('chair',  'furniture',    150),
+  ('chair',  'furniture',     50),
+  ('lamp',   'furniture',    400);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -60,6 +79,25 @@ SELECT category, product,
        ROUND(100.0 * SUM(revenue) / SUM(SUM(revenue)) OVER (), 1)                      AS pct_of_total
 FROM sales
 GROUP BY category, product
+ORDER BY category, revenue DESC, product;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH product_sales AS (
+  SELECT category,
+         product,
+         SUM(revenue) AS revenue
+  FROM sales
+  GROUP BY category, product
+)
+SELECT category,
+       product,
+       revenue,
+       ROUND(100.0 * revenue / SUM(revenue) OVER (PARTITION BY category), 1) AS pct_of_category,
+       ROUND(100.0 * revenue / SUM(revenue) OVER (), 1) AS pct_of_total
+FROM product_sales
 ORDER BY category, revenue DESC, product;
 ```
 

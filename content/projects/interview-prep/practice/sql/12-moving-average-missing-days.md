@@ -24,6 +24,23 @@ INSERT INTO store_sales VALUES
 ('2026-06-01',70),('2026-06-02',140),('2026-06-05',210),('2026-06-06',70),('2026-06-09',350),('2026-06-10',70);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE store_sales (
+  day DATE,
+  revenue INTEGER
+);
+
+INSERT INTO store_sales (day, revenue) VALUES
+  (DATE '2026-06-01',  70),
+  (DATE '2026-06-02', 140),
+  (DATE '2026-06-05', 210),
+  (DATE '2026-06-06',  70),
+  (DATE '2026-06-09', 350),
+  (DATE '2026-06-10',  70);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -85,6 +102,66 @@ WITH RECURSIVE days(day) AS (
 SELECT day, revenue,
        ROUND(AVG(revenue) OVER (ORDER BY dnum RANGE BETWEEN 6 PRECEDING AND CURRENT ROW), 2) AS ma_7d
 FROM dense ORDER BY day;
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Approach 1: Recursive date spine + ROWS frame
+WITH RECURSIVE days (day) AS (
+  SELECT DATE '2026-06-01'
+  UNION ALL
+  SELECT CAST(day + INTERVAL '1' DAY AS DATE)
+  FROM days
+  WHERE day < DATE '2026-06-10'
+),
+dense AS (
+  SELECT d.day,
+         COALESCE(SUM(s.revenue), 0) AS revenue
+  FROM days AS d
+  LEFT JOIN store_sales AS s
+    ON s.day = d.day
+  GROUP BY d.day
+)
+SELECT day,
+       revenue,
+       ROUND(
+         AVG(1.0 * revenue) OVER (
+           ORDER BY day
+           ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+         ),
+         2
+       ) AS ma_7d
+FROM dense
+ORDER BY day;
+
+-- Approach 2: ANSI SQL RANGE frame with INTERVAL offset over dense dates
+WITH RECURSIVE days (day) AS (
+  SELECT DATE '2026-06-01'
+  UNION ALL
+  SELECT CAST(day + INTERVAL '1' DAY AS DATE)
+  FROM days
+  WHERE day < DATE '2026-06-10'
+),
+dense AS (
+  SELECT d.day,
+         COALESCE(SUM(s.revenue), 0) AS revenue
+  FROM days AS d
+  LEFT JOIN store_sales AS s
+    ON s.day = d.day
+  GROUP BY d.day
+)
+SELECT day,
+       revenue,
+       ROUND(
+         AVG(1.0 * revenue) OVER (
+           ORDER BY day
+           RANGE BETWEEN INTERVAL '6' DAY PRECEDING AND CURRENT ROW
+         ),
+         2
+       ) AS ma_7d
+FROM dense
+ORDER BY day;
 ```
 
 ## Explanation

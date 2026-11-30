@@ -31,6 +31,38 @@ INSERT INTO conversions VALUES
 (103,4,'2026-04-05 10:00',40),(104,1,'2026-04-20 10:00',30);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE clicks (
+  user_id INTEGER,
+  channel VARCHAR(50),
+  click_ts TIMESTAMP
+);
+
+CREATE TABLE conversions (
+  conversion_id INTEGER PRIMARY KEY,
+  user_id INTEGER,
+  conv_ts TIMESTAMP,
+  revenue INTEGER
+);
+
+INSERT INTO clicks (user_id, channel, click_ts) VALUES
+  (1, 'search', TIMESTAMP '2026-04-01 10:00:00'),
+  (1, 'social', TIMESTAMP '2026-04-03 12:00:00'),
+  (2, 'email',  TIMESTAMP '2026-04-01 09:00:00'),
+  (3, 'search', TIMESTAMP '2026-03-20 09:00:00'),
+  (4, 'social', TIMESTAMP '2026-04-05 09:00:00'),
+  (4, 'search', TIMESTAMP '2026-04-05 11:00:00');
+
+INSERT INTO conversions (conversion_id, user_id, conv_ts, revenue) VALUES
+  (100, 1, TIMESTAMP '2026-04-04 08:00:00', 120),
+  (101, 2, TIMESTAMP '2026-04-02 10:00:00',  80),
+  (102, 3, TIMESTAMP '2026-04-02 10:00:00',  60),
+  (103, 4, TIMESTAMP '2026-04-05 10:00:00',  40),
+  (104, 1, TIMESTAMP '2026-04-20 10:00:00',  30);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -72,6 +104,32 @@ FROM candidates
 WHERE rn = 1
 GROUP BY COALESCE(channel, 'organic')
 ORDER BY revenue DESC, channel;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH candidates AS (
+  SELECT c.conversion_id,
+         c.revenue,
+         COALESCE(k.channel, 'organic') AS channel,
+         ROW_NUMBER() OVER (
+           PARTITION BY c.conversion_id
+           ORDER BY k.click_ts DESC NULLS LAST
+         ) AS rn
+  FROM conversions AS c
+  LEFT JOIN clicks AS k
+    ON k.user_id = c.user_id
+   AND k.click_ts <= c.conv_ts
+   AND k.click_ts >= c.conv_ts - INTERVAL '7' DAY
+)
+SELECT channel,
+       COUNT(*) AS conversions,
+       SUM(revenue) AS revenue
+FROM candidates
+WHERE rn = 1
+GROUP BY channel
+ORDER BY revenue DESC, channel ASC;
 ```
 
 ## Explanation

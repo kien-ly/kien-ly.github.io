@@ -25,6 +25,28 @@ INSERT INTO employees VALUES
 ('Janet','IT',69000),('Randy','IT',85000),('Will','IT',70000),('Kim','Sales',60000),('Lee','Sales',55000),('Ola','Sales',50000);
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE employees (
+  employee VARCHAR(100),
+  department VARCHAR(50),
+  salary INTEGER
+);
+
+INSERT INTO employees (employee, department, salary) VALUES
+  ('Joe',   'IT',    85000),
+  ('Henry', 'Sales', 80000),
+  ('Sam',   'Sales', 60000),
+  ('Max',   'IT',    90000),
+  ('Janet', 'IT',    69000),
+  ('Randy', 'IT',    85000),
+  ('Will',  'IT',    70000),
+  ('Kim',   'Sales', 60000),
+  ('Lee',   'Sales', 55000),
+  ('Ola',   'Sales', 50000);
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -58,6 +80,27 @@ FROM (
 )
 WHERE r <= 3
 ORDER BY department, salary DESC, employee;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ranked_employees AS (
+  SELECT department,
+         employee,
+         salary,
+         DENSE_RANK() OVER (
+           PARTITION BY department
+           ORDER BY salary DESC
+         ) AS r
+  FROM employees
+)
+SELECT department,
+       employee,
+       salary
+FROM ranked_employees
+WHERE r <= 3
+ORDER BY department ASC, salary DESC, employee ASC;
 ```
 
 ## Explanation

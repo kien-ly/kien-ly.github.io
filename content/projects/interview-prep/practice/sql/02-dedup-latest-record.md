@@ -32,6 +32,27 @@ INSERT INTO customers_raw VALUES
 (7, 20, 'b@y.com',  'gold',   '2026-01-10 08:00');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE customers_raw (
+  ingest_id INTEGER PRIMARY KEY,
+  customer_id INTEGER,
+  email VARCHAR(255),
+  tier VARCHAR(50),
+  updated_at TIMESTAMP
+);
+
+INSERT INTO customers_raw (ingest_id, customer_id, email, tier, updated_at) VALUES
+  (1, 10, 'a@x.com',  'bronze', TIMESTAMP '2026-01-01 09:00:00'),
+  (2, 10, 'a@x.com',  'silver', TIMESTAMP '2026-02-01 10:00:00'),
+  (3, 10, 'a@x.com',  'silver', TIMESTAMP '2026-02-01 10:00:00'),
+  (4, 20, 'b@x.com',  'gold',   TIMESTAMP '2026-01-15 08:00:00'),
+  (5, 30, 'c@x.com',  'bronze', TIMESTAMP '2026-03-01 12:00:00'),
+  (6, 30, 'c2@x.com', 'bronze', TIMESTAMP '2026-03-01 12:00:00'),
+  (7, 20, 'b@y.com',  'gold',   TIMESTAMP '2026-01-10 08:00:00');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -66,6 +87,29 @@ WITH ranked AS (
   FROM customers_raw
 )
 SELECT customer_id, email, tier, updated_at
+FROM ranked
+WHERE rn = 1
+ORDER BY customer_id;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH ranked AS (
+  SELECT customer_id,
+         email,
+         tier,
+         updated_at,
+         ROW_NUMBER() OVER (
+           PARTITION BY customer_id
+           ORDER BY updated_at DESC, ingest_id DESC
+         ) AS rn
+  FROM customers_raw
+)
+SELECT customer_id,
+       email,
+       tier,
+       updated_at
 FROM ranked
 WHERE rn = 1
 ORDER BY customer_id;

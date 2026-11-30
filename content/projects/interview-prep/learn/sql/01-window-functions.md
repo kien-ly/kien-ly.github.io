@@ -131,6 +131,29 @@ SELECT * FROM (
 ) WHERE rn = 1;
 ```
 
+**ANSI SQL Standard**
+
+```sql
+-- ANSI SQL requires an alias on derived tables (or a CTE) and explicit column projection
+WITH ranked_customers AS (
+  SELECT customer_id,
+         email,
+         tier,
+         updated_at,
+         ROW_NUMBER() OVER (
+           PARTITION BY customer_id
+           ORDER BY updated_at DESC, ingest_id DESC
+         ) AS rn
+  FROM customers_raw
+)
+SELECT customer_id,
+       email,
+       tier,
+       updated_at
+FROM ranked_customers
+WHERE rn = 1;
+```
+
 ### 2.2 Offset (value) functions
 
 | Function | Returns |
@@ -269,6 +292,60 @@ MAX(value) OVER (PARTITION BY id, grp)  -- where grp = COUNT(value) OVER (PARTIT
 -- Median (engines with PERCENTILE_CONT)
 PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x)   -- Postgres/Snowflake (aggregate)
 percentile_approx(x, 0.5)                        -- Spark
+```
+
+**ANSI SQL Standard**
+
+```sql
+-- Running total per customer
+SUM(amount) OVER (
+  PARTITION BY customer_id
+  ORDER BY order_ts
+  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+)
+
+-- 7-day moving average (dense daily data; multiply by 1.0 to avoid integer AVG truncation)
+AVG(1.0 * revenue) OVER (
+  ORDER BY day
+  ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+)
+
+-- 7-day moving average only when a full 7 days exist
+CASE
+  WHEN COUNT(*) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) = 7
+  THEN AVG(1.0 * revenue) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)
+END
+
+-- Centered moving average
+AVG(1.0 * x) OVER (
+  ORDER BY day
+  ROWS BETWEEN 3 PRECEDING AND 3 FOLLOWING
+)
+
+-- Cumulative share (Pareto / 80-20)
+SUM(revenue) OVER (
+  ORDER BY revenue DESC
+  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+) * 1.0 / SUM(revenue) OVER ()
+
+-- Year-over-year with LAG on dense monthly data
+LAG(revenue, 12) OVER (ORDER BY month_start)
+
+-- Time since previous event in seconds (ISO/ANSI SQL interval qualifier)
+EXTRACT(SECOND FROM (ts - LAG(ts) OVER (PARTITION BY user_id ORDER BY ts)) SECOND(9))
+
+-- Gaps & islands key (consecutive days)
+day - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) * INTERVAL '1' DAY
+
+-- Forward-fill last non-null value (SQL:2011 IGNORE NULLS, or portable running-COUNT group)
+LAST_VALUE(value) IGNORE NULLS OVER (
+  PARTITION BY id
+  ORDER BY ts
+  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+)
+
+-- Exact median (SQL:2008 ordered-set aggregate)
+PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x)
 ```
 
 ---

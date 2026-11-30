@@ -28,6 +28,31 @@ INSERT INTO customer_snapshots VALUES
 ('2026-01-05',1,'bronze','Berlin'),('2026-01-05',3,'bronze','Rome');
 ```
 
+**ANSI SQL Standard Schema**
+
+```sql
+CREATE TABLE customer_snapshots (
+  snapshot_date DATE,
+  customer_id INTEGER,
+  tier VARCHAR(50),
+  city VARCHAR(100)
+);
+
+INSERT INTO customer_snapshots (snapshot_date, customer_id, tier, city) VALUES
+  (DATE '2026-01-01', 1, 'bronze', 'Berlin'),
+  (DATE '2026-01-01', 2, 'gold',   'Paris'),
+  (DATE '2026-01-02', 1, 'bronze', 'Berlin'),
+  (DATE '2026-01-02', 2, 'gold',   'Paris'),
+  (DATE '2026-01-03', 1, 'silver', 'Berlin'),
+  (DATE '2026-01-03', 2, 'gold',   'Lyon'),
+  (DATE '2026-01-03', 3, 'bronze', 'Rome'),
+  (DATE '2026-01-04', 1, 'silver', 'Berlin'),
+  (DATE '2026-01-04', 2, 'gold',   'Lyon'),
+  (DATE '2026-01-04', 3, 'bronze', 'Rome'),
+  (DATE '2026-01-05', 1, 'bronze', 'Berlin'),
+  (DATE '2026-01-05', 3, 'bronze', 'Rome');
+```
+
 ## Expected output
 
 <!-- expected:start -->
@@ -84,6 +109,67 @@ SELECT customer_id, tier, city, valid_from,
              AND last_seen = (SELECT MAX(snapshot_date) FROM dates) THEN 1 ELSE 0 END AS is_current
 FROM versions
 ORDER BY customer_id, valid_from;
+```
+
+**ANSI SQL Standard**
+
+```sql
+WITH s AS (
+  SELECT snapshot_date,
+         customer_id,
+         tier,
+         city,
+         CASE
+           WHEN LAG(tier) OVER w IS NULL
+             OR LAG(tier) OVER w <> tier
+             OR LAG(city) OVER w <> city
+           THEN 1 ELSE 0
+         END AS changed
+  FROM customer_snapshots
+  WINDOW w AS (PARTITION BY customer_id ORDER BY snapshot_date)
+),
+v AS (
+  SELECT snapshot_date,
+         customer_id,
+         tier,
+         city,
+         SUM(changed) OVER (
+           PARTITION BY customer_id
+           ORDER BY snapshot_date
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS version
+  FROM s
+),
+versions AS (
+  SELECT customer_id,
+         version,
+         tier,
+         city,
+         MIN(snapshot_date) AS valid_from,
+         MAX(snapshot_date) AS last_seen
+  FROM v
+  GROUP BY customer_id, version, tier, city
+),
+dates AS (
+  SELECT DISTINCT snapshot_date
+  FROM customer_snapshots
+)
+SELECT ver.customer_id,
+       ver.tier,
+       ver.city,
+       ver.valid_from,
+       COALESCE(
+         LEAD(ver.valid_from) OVER (PARTITION BY ver.customer_id ORDER BY ver.valid_from),
+         (SELECT MIN(d.snapshot_date) FROM dates AS d WHERE d.snapshot_date > ver.last_seen),
+         DATE '9999-12-31'
+       ) AS valid_to,
+       CASE
+         WHEN LEAD(ver.valid_from) OVER (PARTITION BY ver.customer_id ORDER BY ver.valid_from) IS NULL
+          AND ver.last_seen = (SELECT MAX(d.snapshot_date) FROM dates AS d)
+         THEN 1 ELSE 0
+       END AS is_current
+FROM versions AS ver
+ORDER BY ver.customer_id, ver.valid_from;
 ```
 
 ## Explanation
