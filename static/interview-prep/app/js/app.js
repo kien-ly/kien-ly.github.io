@@ -389,7 +389,7 @@
   }
 
   // ------------------------------------------------------------------ SQL workbench
-  const SQL_HIDDEN = /^(solution|explanation|follow-up questions|dialect notes)$/i;
+  const SQL_HIDDEN = /^(solution\b.*|explanation\b.*|follow-up questions|dialect notes)$/i;
   const PY_HIDDEN = /^(solution|explanation|follow-up questions)$/i;
   const DROP = /^starter code$/i; // shown in the editor instead
 
