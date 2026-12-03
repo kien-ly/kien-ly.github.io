@@ -55,7 +55,63 @@ flowchart LR
 
 **Interview take:** "Airflow if we orchestrate many heterogeneous systems and want the biggest ecosystem; Dagster if we want assets, partitions and lineage as first-class concepts; on Databricks, Workflows covers most needs without extra infrastructure, and I'd use Airflow only for cross-platform orchestration."
 
-## 4. Data-aware scheduling
+For concrete Airflow + Spark operator patterns (`DatabricksRunNowOperator`, `DatabricksSubmitRunOperator`, `SparkKubernetesOperator`, `SparkSubmitOperator`, deferrable mode), see [Spark UI & Airflow Spark Operators](/interview-prep/learn/spark-databricks/10-spark-ui-and-airflow-operators/#3-orchestrating-spark-with-airflow-spark-operators).
+
+---
+
+## 4. Real-world repo organization & CI/CD deployment workflow
+
+Interviewers often ask: *"Walk me through how your team actually writes pipeline code, organizes the Git repo, pushes through CI/CD, and orchestrates it in Airflow or Databricks."*
+
+### Clean Production Repository Structure
+
+```text
+data-platform-orders/
+├── pyproject.toml                  # Python dependencies, ruff/pytest config, wheel build
+├── databricks.yml                  # Databricks Asset Bundles (dev / staging / prod targets)
+├── resources/                      # DAB job & Lakeflow pipeline YAML definitions
+│   └── orders_daily_job.yml
+├── dags/                           # Airflow DAGs (thin orchestration wrappers only!)
+│   └── orders_daily_dag.py         # calls DatabricksRunNowOperator / EmrServerlessOperator
+├── src/
+│   └── orders_etl/                 # Pure, unit-testable PySpark package (built as .whl)
+│       ├── ingestion/              # AutoLoader / JDBC watermark extractors
+│       ├── transforms/             # Pure DataFrame -> DataFrame business logic
+│       ├── quality/                # Reconciliation & expectation checks
+│       └── entrypoints/            # Thin CLI entrypoints invoked by job tasks
+├── dbt/                            # SQL transformations (staging / intermediate / marts)
+│   ├── dbt_project.yml
+│   └── models/
+├── configs/                        # Per-env YAML configs (catalogs, tables, SLAs)
+│   ├── dev.yml
+│   ├── staging.yml
+│   └── prod.yml
+├── tests/
+│   ├── unit/                       # pytest + local SparkSession on small fixtures
+│   └── integration/                # Ephemeral schema end-to-end validation
+└── .github/workflows/
+    ├── ci.yml                      # PR: lint, unit tests, dbt parse, bundle validate
+    └── cd.yml                      # Merge: build wheel -> deploy staging -> prod approval
+```
+
+### End-to-End Dev → Prod Promotion Flow
+
+```mermaid
+flowchart LR
+    DEV["1. Feature Branch<br/>Pure transforms + unit tests"] --> PR["2. Pull Request (CI)<br/>ruff/sqlfluff + pytest<br/>+ DAG parse + bundle validate"]
+    PR -->|"Approved + Merge"| STG["3. Staging Deploy (CD)<br/>Build .whl + deploy DABs/DAGs<br/>Integration test on staging catalog"]
+    STG -->|"Checks pass + Approval"| PROD["4. Prod Deploy (CD)<br/>Service Principal deploys bundle<br/>& syncs Airflow DAGs (S3/GitSync)"]
+    PROD --> ORCH["5. Orchestrated Run<br/>Airflow / Databricks Workflows<br/>runs with {{ ds }} + monitors SLAs"]
+```
+
+**Key engineering practices to highlight:**
+- **Package transforms as a Python wheel (`.whl`), not copy-pasted notebooks:** Notebooks are great for exploration, terrible for unit testing, diffs, and modular reuse. Put business logic in `src/`, import it from thin entrypoints, and test with `pytest` + local Spark.
+- **Separate infra from app code:** Terraform owns workspaces, catalogs, VPC/EKS, and Unity Catalog grants; **Databricks Asset Bundles (DABs)** or **Airflow GitSync/S3** own pipeline definitions and schedules.
+- **Environment parameterization:** Code never hardcodes `prod.silver.orders`. Pass `catalog`/`env` via job parameters and run prod exclusively as a least-privilege **Service Principal**—zero manual edits in prod.
+
+---
+
+## 5. Data-aware scheduling
 
 ```mermaid
 flowchart LR
@@ -69,7 +125,7 @@ flowchart LR
 
 Airflow `Dataset`/`Asset` outlets, Dagster assets, Databricks table-update triggers: downstream runs **when its inputs actually change**, so no more "sleep until 3am and hope".
 
-## 5. dbt in production
+## 6. dbt in production
 
 - Layering: `staging` (1:1 with sources, renames/casts) → `intermediate` (joins, logic) → `marts` (facts/dims).
 - **Materialisations:** view, table, incremental (`merge`/`insert_overwrite`/`append` strategies, `unique_key`, `is_incremental()`), ephemeral, snapshot (SCD2).
@@ -88,7 +144,7 @@ WHERE updated_at > (SELECT max(updated_at) - INTERVAL 3 DAYS FROM {{ this }})
 {% endif %}
 ```
 
-## 6. Backfills
+## 7. Backfills
 
 ```mermaid
 flowchart TD
@@ -111,7 +167,7 @@ Checklist (say these out loud in interviews):
 - **Validate before publishing**, and **communicate** that history changed.
 - **Cost estimate** up front (TB × runtime).
 
-## 7. SLAs, alerting, on-call
+## 8. SLAs, alerting, on-call
 
 | Alert on | Not just |
 |---|---|
@@ -122,7 +178,7 @@ Checklist (say these out loud in interviews):
 
 Runbooks per critical pipeline: owner, upstreams, how to re-run, how to backfill, who to notify.
 
-## 8. Interview questions
+## 9. Interview questions
 
 <details><summary>Your daily pipeline depends on 5 upstream sources that land at unpredictable times. How do you schedule it?</summary>
 

@@ -88,7 +88,26 @@ erDiagram
 
 ---
 
-## 3. One Big Table (OBT) in the lakehouse
+## 3. 3NF vs Star Schema vs One Big Table (Normalize vs Denormalize)
+
+Interviewers frequently ask: *"Compare 3NF, Star Schema, and One Big Table—when do you normalize vs denormalize?"*
+
+| Dimension | 3NF (Normalized / Inmon) | Star Schema (Kimball) | One Big Table / OBT (Fully Denormalized) |
+|---|---|---|---|
+| **Core structure** | Entities split to eliminate all redundancy (one fact in one place) | Central Fact table + 1-hop denormalized Dimensions | Pre-joined wide table combining fact + all dimension attributes |
+| **Write & update integrity** | **Best:** update a customer's city in 1 row; zero update anomalies | Good: update in `dim_customer` (SCD1/SCD2); facts untouched | **Worst:** changing a dimension attribute requires rewriting millions of wide fact rows |
+| **Query simplicity & joins** | Complex: 8–15 joins per analytical query; slow for BI | Clean: predictable 1-hop joins from fact to dims | **Simplest:** zero joins; analysts just `SELECT ... GROUP BY` |
+| **Query performance (OLAP)** | Poor on columnar engines (heavy shuffle/joins) | Fast (broadcast small dims into fact scan) | **Fastest** on columnar engines (Parquet/Delta/BigQuery/Snowflake) — zero join shuffle, high dictionary/RLE compression |
+| **Storage cost** | Lowest | Low–moderate | Moderate–high (mitigated by columnar compression on repeated strings) |
+| **Metric & grain safety** | Strict | Strong (clear grain, conformed dims) | **Risky:** easy to mix grains or let 10 OBTs drift in KPI definitions |
+| **Best layer / use case** | OLTP databases, enterprise integration layer (Silver) | **Gold core analytical layer** (single source of truth for marts) | **Serving layer** for specific BI dashboards, ML feature tables, or AI/BI exploration built *from* the star schema |
+
+**Rule of thumb (say this in interviews):**
+- **Normalize where writes and consistency dominate** (OLTP systems, and conformed entity tables in Silver).
+- **Denormalize where read speed and analyst usability dominate** (Gold Kimball stars, and disposable serving OBTs derived from those stars).
+- Never build OBTs straight from Bronze without a conformed Silver/Star model underneath—otherwise every dashboard team duplicates business logic and metrics drift.
+
+### One Big Table (OBT) example in the lakehouse
 
 ```sql
 CREATE OR REPLACE TABLE gold.obt_orders AS

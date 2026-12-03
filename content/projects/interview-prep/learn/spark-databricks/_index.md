@@ -20,5 +20,6 @@ weight: 0
 | 7 | [Join strategies & broadcast joins](/interview-prep/learn/spark-databricks/07-join-strategies-and-broadcast/) | Predict and control join strategies, use hints, understand broadcast internals and failures, AQE join changes, range joins and storage-partitioned joins |
 | 8 | [Caching & persistence](/interview-prep/learn/spark-databricks/08-caching-and-persistence/) | Know when caching helps or hurts, pick storage levels, avoid stale caches with Delta/Iceberg, choose cache vs checkpoint vs table |
 | 9 | [Reading explain plans](/interview-prep/learn/spark-databricks/09-reading-explain-plans/) | Read any physical plan with an operator field guide, confirm it in the SQL tab, and diagnose slow queries from the plan |
+| 10 | [Spark UI & Airflow Spark operators](/interview-prep/learn/spark-databricks/10-spark-ui-and-airflow-operators/) | Diagnose skew, spill, GC and OOMs systematically in the Spark UI, and orchestrate Spark safely from Airflow (`DatabricksRunNowOperator`, `SparkKubernetesOperator`, `SparkSubmitOperator`) |
 
 Then: [Spark practice problems](/interview-prep/practice/spark/) · [Spark & Databricks interview questions](/interview-prep/interview-qa/03-spark-databricks/)

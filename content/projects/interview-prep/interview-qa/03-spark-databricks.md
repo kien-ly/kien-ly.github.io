@@ -1074,6 +1074,18 @@ Compare max vs median task shuffle read/records in the Stages summary (a ratio a
 
 </details>
 
+<details><summary>[senior] Walk me through how you read the Spark UI to diagnose a slow job.</summary>
+
+Follow a top-down workflow: (1) **SQL/DataFrame tab** — locate the slowest query and inspect the physical DAG for unexpected `SortMergeJoin`/`BroadcastNestedLoopJoin`, duplicate `FileScan`s, or empty `PartitionFilters`. (2) **Stages tab** — inspect Summary Metrics percentiles (`Median` vs `Max` duration, Shuffle Read/Write, and non-zero **Spill (Disk)**). (3) **Event Timeline** — distinguish executor compute time from GC (red), shuffle fetch wait (orange), and scheduler/deserialization delay (small-files problem). (4) **Executors & Storage tabs** — check for `GC Time > 10%`, dead executors (exit code `137` container OOM), or partially cached DataFrames thrashing memory. See [Spark UI & Airflow Spark Operators](/interview-prep/learn/spark-databricks/10-spark-ui-and-airflow-operators/).
+
+</details>
+
+<details><summary>[senior] Which Airflow operators do you use to run Spark jobs, and what are the operational best practices?</summary>
+
+Never run Spark inside Airflow workers; submit remotely using: **`DatabricksRunNowOperator`** (triggers an existing Databricks Job deployed via Asset Bundles/Terraform with `{{ ds }}` params — best production default on Databricks), **`DatabricksSubmitRunOperator`** (submits an ad-hoc JSON run spec directly from Airflow), **`SparkKubernetesOperator`** (submits a `SparkApplication` CRD on EKS), **`EmrServerlessStartJobOperator` / `EmrAddStepsOperator`** (AWS EMR), or **`SparkSubmitOperator`** (legacy YARN clusters — requires Spark/JVM on workers). Always enable **`deferrable=True`** so long-running Spark jobs free up Airflow worker slots, pass deterministic logical dates (`{{ ds }}`) for idempotency, authenticate via Service Principal OAuth M2M / IRSA, and configure both task and remote job timeouts with cancel-on-kill to prevent orphaned clusters.
+
+</details>
+
 ---
 
 ## References

@@ -103,15 +103,21 @@ Managed: UC controls the storage location and lifecycle; DROP removes data (with
 
 </details>
 
-<details><summary>[senior] How do you design catalogs for environments and domains?</summary>
+<details><summary>[senior] How do you design catalogs, schemas, and tables for environments and domains?</summary>
 
-Catalogs per environment (and often per domain: `prod_sales`, `dev_sales`) with separate managed storage; schemas per layer (bronze/silver/gold) or per data product; workspace-catalog binding so prod catalogs are only reachable from prod workspaces; grants to groups only; pipelines run as service principals with MODIFY on their schemas; consumers get SELECT on gold.
+Catalogs per **environment × domain** (`prod_customer`, `prod_finance`, `dev_customer`) each backed by isolated managed storage/KMS keys; schemas per Medallion layer (`bronze`, `silver`, `gold`, plus `gov` for masking UDFs and `volumes` for raw files); **workspace-catalog binding** so prod catalogs are unreachable from dev workspaces; consistent naming conventions (`raw_`, `stg_`, `dim_`, `fct_`, `obt_`, `mv_`), governed PII tags, and rich table/column comments for lineage and AI grounding.
 
 </details>
 
-<details><summary>[senior] How do you implement row- and column-level security?</summary>
+<details><summary>[senior] How do you manage RBAC and groups in Unity Catalog?</summary>
 
-Attach SQL UDF row filters (`ALTER TABLE … SET ROW FILTER`) and column masks (`ALTER COLUMN … SET MASK`) that use `current_user()` / `is_account_group_member()`, or at scale define ABAC policies on governed tags (e.g. `pii`) at catalog/schema level so tagged columns are masked everywhere automatically. Dynamic views are the legacy alternative.
+Sync **account-level groups** (never workspace-local groups) from your IdP (Okta/Entra ID) via SCIM and grant privileges exclusively to groups and service principals—never individuals. Follow least privilege: service principals (`sp-domain-prod-etl`) own and write (`MODIFY`/`CREATE TABLE`) prod schemas; engineers get full access in `dev` and read-only `SELECT` in `prod` (no human writes in prod); analysts get `USE CATALOG` + `USE SCHEMA` + `SELECT` only on `gold`; separate attribute groups (`grp-pii-approved`) control unmasked PII visibility.
+
+</details>
+
+<details><summary>[senior] Data Masking on Databricks: Built-in Column Masks (`SET MASK`) vs Custom Dynamic Views?</summary>
+
+Default to **built-in Column Masks (`ALTER COLUMN ... SET MASK`) & Row Filters (`SET ROW FILTER`)** — and **Tag-based ABAC** at scale — because masking is enforced directly on the base table with zero object sprawl, zero risk of users bypassing a view to read raw data, and automatic coverage across SQL Warehouses, Spark, BI, and Genie. Use **Custom Dynamic Views** (`CREATE VIEW ... CASE WHEN is_account_group_member(...)`) only when you intentionally need a reshaped consumption layer (hiding/renaming columns, joining multiple tables, or complex cross-column logic) and revoke `SELECT` on the underlying base table.
 
 </details>
 

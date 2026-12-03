@@ -129,7 +129,35 @@ flowchart LR
 - Results stored as data → trends, SLA reporting, per-domain scorecards.
 - Profiling job suggests rules for new tables.
 
-## 8. Interview questions
+## 8. Incident Management: Detecting Failures Before Business Knows
+
+When an interviewer asks *"Walk me through your incident management workflow when a pipeline breaks,"* they want to see **proactive detection before stakeholders notice**, disciplined containment/debugging, and **safe backfill**.
+
+```mermaid
+flowchart LR
+    DETECT["1. Proactive Detection<br/>SLA timer / Freshness / Volume /<br/>WAP gate fails BEFORE 8am BI"] --> TRIAGE["2. Contain & Communicate<br/>Pause downstream, RESTORE last good,<br/>post status in #data-alerts"]
+    TRIAGE --> DEBUG["3. Debug via Lineage<br/>Check logs, Spark UI, recent PRs,<br/>upstream schema/source diff"]
+    DEBUG --> FIX["4. Fix & Safe Backfill<br/>PR fix -> shadow test -> idempotent<br/>backfill -> reconcile vs source"]
+    FIX --> POST["5. Blameless Postmortem<br/>Root cause + new DQ test /<br/>contract / runbook update"]
+```
+
+### How to detect & alert BEFORE business opens their dashboard
+1. **Deadline / SLA miss alerts ahead of business hours:** If executive BI is opened at 08:00, set pipeline completion SLO at 06:00 and alert on-call at 06:15 (gives nearly 2 hours of buffer to recover before anyone checks a chart).
+2. **Pre-publish Write-Audit-Publish (WAP) circuit-breakers:** Never publish bad data first and alert later. Run row-count, primary-key uniqueness, null-rate, and source-reconciliation checks on staging/branch outputs; on blocker failure, **keep yesterday's good Gold table visible** and page the on-call engineer.
+3. **Upstream freshness & volume sensors:** Alert immediately when landing/Bronze files are late or drop > 30% vs the 4-week same-weekday baseline—long before downstream Gold jobs run.
+4. **Silent-bug detection (green job, wrong data):** Monitor metric distributions (e.g. daily revenue sum, distinct customers, join match rate) and quarantine row rates so silent logic bugs page engineers before Finance spots them.
+
+### Step-by-Step Debug, Fix, and Safe Backfill Playbook
+1. **Contain blast radius first:** Pause downstream Reverse ETL / finance exports so corrupt rows don't leave the lakehouse. If corrupt data already published to Gold, immediately **`RESTORE TABLE ... TO VERSION AS OF <last_good>`** (Delta/Iceberg time travel) to restore a trusted state while investigating.
+2. **Proactive stakeholder update:** Post a short message in the shared channel (*"Investigating a delay in `gold.daily_revenue`; dashboard shows yesterday's verified data; next update in 30 min"*).
+3. **Isolate root cause with lineage:** Walk upstream (Gold → Silver → Bronze → Source). Check: (a) recent git commits/deploys, (b) upstream schema or API payload changes, (c) Spark UI / job logs for OOM/skew/timeouts, (d) quarantine table / `_rescued_data`.
+4. **Fix via normal CI/CD (no hot-patching prod notebooks):** Submit a PR with a regression test covering the exact bug, validate on staging/shadow table.
+5. **Backfill safely:** Re-run only impacted partitions using the idempotent daily job (`replaceWhere` / `MERGE`), throttle concurrency so normal hourly jobs aren't starved, run **reconciliation queries** (row counts, sums, sample diffs against source), swap/publish atomically, trigger dependent downstream models in lineage order, and notify stakeholders once restated.
+6. **Blameless postmortem:** Record timeline, detection gap (*"Why didn't our alerts catch this earlier?"*), root cause, and permanent action items (new DQ assertion, producer contract, or runbook step).
+
+---
+
+## 9. Interview questions
 
 <details><summary>Revenue on the dashboard dropped 30% overnight. Walk me through it.</summary>
 

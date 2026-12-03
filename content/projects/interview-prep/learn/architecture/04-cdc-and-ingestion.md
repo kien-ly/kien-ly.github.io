@@ -44,7 +44,42 @@ flowchart TD
 
 ---
 
-## 2. Incremental high-watermark extraction: and its traps
+## 2. Full Load vs Incremental Load: Trade-Offs and Implementation
+
+| Dimension | Full Load (Full Snapshot) | Incremental Load (Watermark / CDC / File) |
+|---|---|---|
+| **How it works** | Extract the entire source table every run (`SELECT *`) and overwrite (or hash-diff into Silver) | Extract only new/changed rows since the last checkpoint (`updated_at > :watermark`, WAL/binlog CDC, or Auto Loader) |
+| **Source DB impact** | High on large tables (full table scan every run) | Low (indexed range scan or zero-query log reading) |
+| **Captures hard deletes?** | **Yes** (by anti-joining today's keys vs yesterday's keys) | Watermark: **No** · Log-based CDC: **Yes** |
+| **Handles late/missed updates?** | **Yes** (self-heals every run) | Needs lookback window / overlap + idempotent `MERGE` |
+| **Cost & latency at scale** | Scales linearly with total table size ($O(N)$) | Scales with change volume ($O(\Delta)$) |
+| **When to actually pick it** | Small reference/lookup/dimension tables (< few million rows), sources with **no reliable `updated_at` or CDC**, or periodic reconciliation runs | Fact tables, event streams, large OLTP tables (10M+ rows), hourly/near-real-time SLAs |
+
+### Full Load + Hash-Diff Pattern (Deriving Incremental Changes from Daily Full Snapshots)
+When a vendor or legacy DB only sends a full dump daily, land the snapshot in Bronze and compute inserts/updates/deletes cleanly in Silver:
+
+```sql
+-- Compare today's full snapshot (s) against current Silver state (t)
+MERGE INTO silver.dim_product t
+USING (
+  SELECT *, sha2(concat_ws('|', name, category, cast(price AS string)), 256) AS row_hash
+  FROM bronze.products_snapshot
+  WHERE snapshot_date = :run_date
+) s
+ON t.product_id = s.product_id
+WHEN MATCHED AND t.row_hash <> s.row_hash THEN
+  UPDATE SET t.name = s.name, t.category = s.category, t.price = s.price,
+             t.row_hash = s.row_hash, t.is_deleted = false, t._updated_at = current_timestamp()
+WHEN NOT MATCHED THEN
+  INSERT (product_id, name, category, price, row_hash, is_deleted, _updated_at)
+  VALUES (s.product_id, s.name, s.category, s.price, s.row_hash, false, current_timestamp())
+WHEN NOT MATCHED BY SOURCE AND t.is_deleted = false THEN
+  UPDATE SET t.is_deleted = true, t._updated_at = current_timestamp();
+```
+
+---
+
+## 3. Incremental high-watermark extraction: and its traps
 
 ```sql
 -- run parameter: :last_watermark (from state table), :run_upper = now() - interval 5 minutes
@@ -63,7 +98,24 @@ Traps:
 
 ---
 
-## 3. Log-based CDC in depth
+### Handling Missing, Dropped, or Gap Records (Silent Data Loss)
+
+Even when jobs report **green**, records silently go missing in production due to:
+- Long-running source transactions committed *after* the watermark window closed.
+- A partner skipping a file drop or uploading a truncated CSV.
+- Silent `INNER JOIN` drops or bad filter predicates in Silver.
+- Kafka producer retries timing out or a consumer committing offsets before a failed sink flush.
+
+**How senior engineers detect and recover from missing/dropped data:**
+1. **Control-table & manifest reconciliation:** Require upstream file drops to include a `_manifest.json` (file list + expected row count + checksum). Reject or alert if actual count ≠ manifest count.
+2. **Source-to-target reconciliation checks:** Run automated hourly/daily SQL checks comparing `COUNT(*)`, `COUNT(DISTINCT pk)`, and key metric sums (`SUM(amount)`) between source (or Bronze) and Silver/Gold, plus **sequence-gap detection** (`MAX(seq_id) - MIN(seq_id) + 1 != COUNT(*)`) where monotonic IDs exist.
+3. **Sliding lookback window (self-healing incremental):** Always re-extract an overlap window (e.g. `updated_at > :last_watermark - INTERVAL 2 HOURS` or last 3 days) into an idempotent `MERGE` so late-committed transactions are automatically picked up without manual intervention.
+4. **Periodic full key-diff reconciliation:** For watermark/API sources that cannot emit deletes or might miss updates, run a weekly lightweight key+hash reconciliation (`SELECT id, updated_at` from source vs target) to detect and backfill any drifted keys.
+5. **Quarantine/DLQ instead of silent drop:** Never silently filter out unparseable or invalid rows; route them to a quarantine table (`_rescued_data` / `silver_quarantine`) with `reason_code`, alert on volume spike, and replay them once fixed.
+
+---
+
+## 4. Log-based CDC in depth
 
 ### How it works
 1. The DB writes every change to its transaction log (Postgres WAL, MySQL binlog, Oracle redo, SQL Server CDC tables).
@@ -103,7 +155,7 @@ Databricks DLT / Lakeflow wraps this as `APPLY CHANGES INTO` / `AUTO CDC` with `
 
 ---
 
-## 4. File ingestion (AutoLoader pattern)
+## 5. File ingestion (AutoLoader pattern)
 
 ```python
 (spark.readStream.format("cloudFiles")
@@ -128,7 +180,7 @@ Key points:
 
 ---
 
-## 5. API ingestion
+## 6. API ingestion
 
 - **Cursor / since-token pagination** over offset pagination (offsets shift when data changes).
 - Respect **rate limits** (token bucket, `Retry-After`), exponential backoff with jitter.
@@ -138,7 +190,7 @@ Key points:
 
 ---
 
-## 6. Streaming ingestion from apps (events)
+## 7. Streaming ingestion from apps (events)
 
 - Collect via an edge/collector service (validates, enriches with server timestamp, batches) → Kafka. Don't let millions of mobile clients connect to Kafka directly.
 - Events carry `event_id` (UUID, client-generated, for dedup), `event_ts` (client), `received_ts` (server), `schema_version`.
@@ -146,7 +198,7 @@ Key points:
 
 ---
 
-## 7. Interview questions
+## 8. Interview questions
 
 <details><summary>Why is log-based CDC preferred over querying updated_at?</summary>
 

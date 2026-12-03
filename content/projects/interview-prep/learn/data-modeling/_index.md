@@ -17,4 +17,4 @@ weight: 0
 | 4 | [Modern modeling](/interview-prep/learn/data-modeling/04-modern-modeling/) | Choose between Kimball, Data Vault, OBT, activity schema; model events and streams |
 | - | [Cheatsheet](/interview-prep/learn/data-modeling/90-cheatsheet/) | Revise quickly |
 
-Then practise with the [10 case studies](/interview-prep/practice/data-modeling/).
+Then practise with the [11 case studies](/interview-prep/practice/data-modeling/).

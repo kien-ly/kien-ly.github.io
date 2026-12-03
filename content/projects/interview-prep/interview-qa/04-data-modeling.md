@@ -39,9 +39,9 @@ Required for SCD2 (one entity, many versions), decouple from source key changes,
 
 </details>
 
-<details><summary>[core] Normalisation vs denormalisation: when each?</summary>
+<details><summary>[core] Normalisation vs denormalisation (3NF vs Star Schema vs One Big Table): when each?</summary>
 
-Normalise OLTP for write integrity (no update anomalies). Denormalise OLAP for read simplicity and speed; storage is cheap and history is append-only.
+**3NF (Normalized)** minimizes redundancy and prevents update anomalies — best for OLTP databases and enterprise integration layers, but requires many complex joins for analytics. **Star Schema** denormalizes dimensions for clean 1-hop BI joins while preserving clear grain, conformed dimensions, and safe SCD2 updates — the Gold analytical default. **One Big Table (OBT)** pre-joins facts and dimensions for zero-join speed on columnar engines, best built as disposable serving artifacts *from* a governed Star Schema (otherwise dimension changes require massive fact rewrites and metric definitions drift).
 
 </details>
 
@@ -111,9 +111,15 @@ Parent-child table plus a closure/bridge table of (ancestor, descendant, depth) 
 
 ## Slowly changing dimensions
 
-<details><summary>[core] SCD types 1, 2 and 3?</summary>
+<details><summary>[core] SCD types 1, 2, 3 and 4?</summary>
 
-Type 1 overwrites (no history). Type 2 adds a new row with validity dates and a new surrogate key (full history). Type 3 adds a "previous value" column (one level of history).
+Type 1 overwrites (no history). Type 2 adds a new row with `[valid_from, valid_to)` and a new surrogate key (full history in one table). Type 3 adds a "previous value" column (one level of history). **Type 4** separates a compact **current-state table** (1 row per natural key, fast "as-is" lookups) from a separate **history table** storing all `[valid_from, valid_to)` versions — ideal for large dimensions with rapidly changing attributes where 95% of queries read current state.
+
+</details>
+
+<details><summary>[senior] How do you backfill an SCD Type 2 dimension safely?</summary>
+
+Two patterns: (1) **Full shadow rebuild (preferred when Bronze snapshots/CDC exist):** order all raw events by `(effective_ts, seq)`, collapse consecutive unchanged rows using `LAG(row_hash)`, compute `[valid_from, valid_to)` via `LEAD(effective_ts)`, generate deterministic surrogate keys `hash(natural_key, valid_from)`, validate zero overlaps/gaps and exactly one `is_current=true` per key, and atomically swap. (2) **Targeted key-scoped backfill (for large tables with few late keys):** extract existing versions + backdated rows for only affected keys, recompute their intervals with the same `LAG`/`LEAD` logic (carrying forward untracked attributes), replace those keys inside a single ACID transaction, and re-key affected downstream fact partitions for the impacted date range.
 
 </details>
 

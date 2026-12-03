@@ -1,6 +1,6 @@
 ---
 title: "Data Modeling Case Studies"
-description: "Ten interview-style modeling cases with business questions, grains, ER diagrams, design decisions, SQL checks and rubrics."
+description: "Eleven interview-style modeling cases with business questions, grains, ER diagrams, design decisions, SQL checks and rubrics."
 url: "/interview-prep/practice/data-modeling/"
 hiddenInHomeList: true
 showToc: true
@@ -25,5 +25,6 @@ Each case follows the [modeling interview script](/interview-prep/learn/data-mod
 | 8 | [SaaS subscriptions & MRR](/interview-prep/practice/data-modeling/08-saas-subscriptions/) | Medium | MRR normalisation, movements, NRR cohorts |
 | 9 | [Food delivery lifecycle](/interview-prep/practice/data-modeling/09-food-delivery/) | Medium | Milestones, header/line/sub-line, batching |
 | 10 | [Customer 360 with Data Vault](/interview-prep/practice/data-modeling/10-customer-360-data-vault/) | Hard | Hubs/links/satellites, identity resolution, survivorship |
+| 11 | [Healthcare clinical & claims domain](/interview-prep/practice/data-modeling/11-healthcare-clinical-claims/) | Hard | HIPAA PHI layers, SCD2 coverage/provider, multi-diagnosis ICD-10 bridge, late claim ledger |
 
 Concepts: [Modeling process](/interview-prep/learn/data-modeling/01-modeling-process/) · [Dimensional modeling](/interview-prep/learn/data-modeling/02-dimensional-modeling/) · [SCD types](/interview-prep/learn/data-modeling/03-slowly-changing-dimensions/) · [Modern modeling](/interview-prep/learn/data-modeling/04-modern-modeling/)

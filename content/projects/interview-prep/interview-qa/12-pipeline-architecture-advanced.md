@@ -127,6 +127,17 @@ flowchart LR
 
 </details>
 
+<details><summary>[senior] Amazon Athena vs Trino vs Databricks SQL Warehouse: how do you pick a query engine for the serving layer?</summary>
+
+**Headline:** compare **operational model, pricing curve, federation needs, and governance integration**—all three query open columnar tables on object storage, so you don't need to copy data.
+
+- **Amazon Athena:** fully serverless (Trino-based), billed per TB scanned ($5/TB) or provisioned DPUs. Best for AWS-native ad-hoc SQL and low-to-medium BI concurrency with zero cluster ops. Requires Parquet/Iceberg, partitioning, compaction, and Workgroup scan cutoffs to prevent runaway bills.
+- **Trino (self-hosted on EKS / Starburst):** distributed MPP engine with pluggable connectors. Best when sustained high BI volume makes fixed cluster compute cheaper than per-TB pricing, when you need **federated queries** joining S3 Iceberg/Delta with Postgres/Kafka/Elasticsearch, or when avoiding vendor lock-in. Enable Fault-Tolerant Execution for heavy queries to prevent worker OOMs.
+- **Databricks SQL Warehouse:** managed/serverless Photon C++ engine with query result cache, NVMe SSD disk cache, multi-cluster BI autoscaling, and native Unity Catalog RBAC/RLS/ABAC. Best for Databricks-centric platforms serving governed BI and AI/BI (Genie/Metric Views).
+- **Cross-engine tip:** enable **Delta UniForm** (or standardize on Iceberg) so Databricks writes once and Athena/Trino read the exact same S3 files with zero duplication.
+
+</details>
+
 <details><summary>[senior] Where does a semantic (metrics) layer fit, and why do teams adopt one?</summary>
 
 **Headline:** a semantic layer defines **business metrics and dimensions once** (revenue, active users, churn) and serves them consistently to every tool, so "revenue" means the same thing in every dashboard, notebook and AI assistant.

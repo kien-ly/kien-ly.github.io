@@ -21,11 +21,11 @@ Structured deep dives covering the core foundations of modern data engineering:
 | Section | Description | Lessons |
 |---|---|---|
 | 📐 [**System Design**](/interview-prep/learn/system-design/) | Interview framework, estimation, building blocks, reliability, hot keys, and design patterns. | 7 lessons |
-| 🏗️ [**Data Architecture**](/interview-prep/learn/architecture/) | Lakehouse, streaming, CDC, table formats, orchestration, quality, governance, AI mesh. | 11 lessons |
+| 🏗️ [**Data Architecture**](/interview-prep/learn/architecture/) | Lakehouse, streaming, CDC, table formats, orchestration, quality, governance, serving engines, AI chatbot & mesh. | 13 lessons |
 | 💾 [**SQL**](/interview-prep/learn/sql/) | Window functions, advanced query patterns, performance, and SQL dialects. | 3 lessons |
 | 🐍 [**Python**](/interview-prep/learn/python/) | The coding round, 16 algorithm patterns, production Python (decorators, OOP, generators). | 3 lessons |
 | 📊 [**Data Modeling**](/interview-prep/learn/data-modeling/) | Grain, dimensional modeling, SCD types, Data Vault, and modern modeling patterns. | 5 lessons |
-| ⚡ [**Spark**](/interview-prep/learn/spark-databricks/) | Internals, memory and OOM debugging, joins, caching, explain plans, shuffle, spill, skew. | 9 lessons |
+| ⚡ [**Spark**](/interview-prep/learn/spark-databricks/) | Internals, memory and OOM debugging, joins, caching, explain plans, shuffle, spill, skew, Spark UI & Airflow operators. | 10 lessons |
 | ☁️ [**Cloud Platforms**](/interview-prep/learn/cloud/) | Databricks in depth: compute & cost, Delta Lake, Unity Catalog, pipelines, jobs, security. | 5 lessons |
 
 ---
@@ -40,7 +40,7 @@ Hands-on problem sets verified in real systems:
 | 💾 [**SQL Practice**](/interview-prep/practice/sql/) | Real-world analytical and data transformation queries across diverse business scenarios. | 41 problems |
 | 🐍 [**Python Practice**](/interview-prep/practice/python/) | Data engineering coding problems with test cases, edge cases, and optimal solutions. | 34 problems |
 | 🧩 [**Algorithms Practice**](/interview-prep/practice/algorithms/) | Classic DSA problems grouped by pattern (sliding window, two pointers, heaps, monotonic stack, DP). | 47 problems |
-| 📊 [**Data Modeling Practice**](/interview-prep/practice/data-modeling/) | Case studies with ER diagrams, grain definitions, and interview rubrics. | 10 problems |
+| 📊 [**Data Modeling Practice**](/interview-prep/practice/data-modeling/) | Case studies with ER diagrams, grain definitions, and interview rubrics. | 11 problems |
 | ⚡ [**Spark & Databricks Practice**](/interview-prep/practice/spark/) | Query plans, executor sizing, skew mitigation, UDFs, partitioning, DPP, and end-to-end designs. | 11 problems |
 
 ### ⭐ Popular Problems & Guides

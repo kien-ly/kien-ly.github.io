@@ -22,5 +22,7 @@ weight: 0
 | 9 | [AI data architecture](/interview-prep/learn/architecture/09-ai-data-architecture/) | RAG pipelines, vector stores, evals, feature stores, agents |
 | 10 | [Data mesh and platform](/interview-prep/learn/architecture/10-data-mesh-and-platform/) | Domains, data products, self-serve platform, FinOps |
 | 11 | [The big picture](/interview-prep/learn/architecture/11-the-big-picture/) | Explain how lakehouse, medallion, mesh, contracts, quality, observability, catalog and the semantic layer fit into one platform, and walk through it in 2 minutes |
+| 12 | [Serving layer and query engines](/interview-prep/learn/architecture/12-serving-layer-and-query-engines/) | Exposing Gold tables to business via Amazon Athena, Trino, Databricks SQL Warehouses, real-time OLAP, and cross-engine interoperability |
+| 13 | [Lakehouse AI chatbot architecture](/interview-prep/learn/architecture/13-lakehouse-ai-chatbot-architecture/) | Semantic models for Text-to-SQL, deploying on AWS EKS vs Databricks Apps, and Knowledge Base OCR-to-vector incremental sync |
 
 Hero diagrams live in [`assets/diagrams`](/interview-prep/assets/diagrams/).

@@ -104,7 +104,132 @@ STORED AS SCD TYPE 2
 TRACK HISTORY ON city, tier;
 ```
 
-## 3. Edge cases interviewers love
+## 3. SCD Type 4: History Table (and Rapidly Changing Attributes)
+
+When a large dimension has attributes that change frequently (e.g. a customer's `credit_score_band`, `loyalty_points_tier`, or `active_plan_status` changing weekly on 50M customers), pure SCD Type 2 bloats the main dimension table into hundreds of millions of rows and slows down every "current state" lookup.
+
+**SCD Type 4** splits the entity into **two tables**:
+1. **Current / Base table (`dim_customer`):** 1 row per natural key, always overwritten in place (SCD1 semantics). Tiny, fast joins for operational & "as-is" queries.
+2. **History table (`dim_customer_history`):** append/versioned table with `[valid_from, valid_to)` intervals storing every historical state for audit and point-in-time joins.
+
+```mermaid
+flowchart LR
+    SRC["Staged Changes"] --> CUR["dim_customer (Current)<br/>1 row per customer_id<br/>Fast 'as-is' lookups"]
+    SRC -->|"Only on tracked attribute change"| HIST["dim_customer_history<br/>Full [valid_from, valid_to) history<br/>Point-in-time & audit queries"]
+```
+
+```sql
+-- Step 1: Close previous open interval & append new version in history table
+MERGE INTO dim_customer_history h
+USING (
+  SELECT customer_id AS merge_key, s.* FROM staged_changes s
+  UNION ALL
+  SELECT NULL AS merge_key, s.*
+  FROM staged_changes s
+  JOIN dim_customer_history h
+    ON s.customer_id = h.customer_id AND h.is_current = true AND s.row_hash <> h.row_hash
+) s
+ON h.customer_id = s.merge_key AND h.is_current = true
+WHEN MATCHED AND h.row_hash <> s.row_hash THEN
+  UPDATE SET h.valid_to = s.effective_ts, h.is_current = false
+WHEN NOT MATCHED THEN
+  INSERT (customer_key, customer_id, city, tier, row_hash, valid_from, valid_to, is_current)
+  VALUES (xxhash64(s.customer_id, s.effective_ts), s.customer_id, s.city, s.tier, s.row_hash,
+          s.effective_ts, TIMESTAMP '9999-12-31', true);
+
+-- Step 2: Upsert current-state table (1 row per customer_id)
+MERGE INTO dim_customer c
+USING staged_changes s
+ON c.customer_id = s.customer_id
+WHEN MATCHED THEN UPDATE SET c.city = s.city, c.tier = s.tier, c.updated_at = s.effective_ts
+WHEN NOT MATCHED THEN INSERT (customer_id, city, tier, updated_at)
+  VALUES (s.customer_id, s.city, s.tier, s.effective_ts);
+```
+
+| Aspect | SCD Type 2 | SCD Type 4 (History Table) |
+|---|---|---|
+| **Current-state query speed** | Must filter `is_current = true` on a bloated table | Instant 1:1 lookup on a compact base table |
+| **Historical / as-was joins** | Direct equi-join on `customer_key` from fact | Join fact to `dim_customer_history` (or mini-dimension key) |
+| **Write complexity** | Single table MERGE | Must update **two tables** atomically (keep them in sync) |
+| **Best for** | Standard analytics dimensions (moderate change rate) | High-churn attributes, large dims where 95% of queries want current state + strict audit table |
+
+---
+
+## 4. Backfilling SCD Type 2 (Full Rebuild & Mid-Timeline Restatement)
+
+Interviewer favorite: *"We discovered a bug (or received late historical records from 3 months ago) for an SCD Type 2 table. How do you backfill it safely?"*
+
+There are **two distinct scenarios**—state both clearly:
+
+### Scenario A: Full Historical Rebuild from Bronze Snapshots / CDC (Preferred when feasible)
+If you retain raw immutable Bronze snapshots or CDC events, **rebuilding the full SCD2 timeline into a shadow table** is far cleaner and less error-prone than surgical patching:
+
+```sql
+-- Rebuild SCD2 cleanly from ordered Bronze snapshots/CDC, collapsing consecutive identical states
+WITH ordered AS (
+  SELECT
+    customer_id,
+    city,
+    tier,
+    sha2(concat_ws('|', coalesce(city, ''), coalesce(tier, '')), 256) AS row_hash,
+    effective_ts,
+    LAG(sha2(concat_ws('|', coalesce(city, ''), coalesce(tier, '')), 256))
+      OVER (PARTITION BY customer_id ORDER BY effective_ts, source_seq) AS prev_hash
+  FROM bronze.customers_history
+),
+changes_only AS (
+  -- Keep only the first row and rows where tracked attributes actually changed
+  SELECT * FROM ordered
+  WHERE prev_hash IS NULL OR row_hash <> prev_hash
+)
+SELECT
+  xxhash64(customer_id, effective_ts) AS customer_key,   -- deterministic surrogate key!
+  customer_id,
+  city,
+  tier,
+  row_hash,
+  effective_ts AS valid_from,
+  COALESCE(
+    LEAD(effective_ts) OVER (PARTITION BY customer_id ORDER BY effective_ts),
+    TIMESTAMP '9999-12-31'
+  ) AS valid_to,
+  LEAD(effective_ts) OVER (PARTITION BY customer_id ORDER BY effective_ts) IS NULL AS is_current
+FROM changes_only;
+```
+
+**Why this pattern works:**
+1. **Collapsing consecutive identical states** (`prev_hash IS NULL OR row_hash <> prev_hash`) prevents duplicate consecutive versions when daily snapshots haven't changed.
+2. **Deterministic surrogate keys** (`xxhash64(customer_id, valid_from)`) ensure unchanged historical versions keep the **exact same surrogate key**, avoiding unnecessary downstream fact breakage.
+3. **Write-Audit-Publish:** write into `silver.dim_customer_shadow`, verify **no overlapping intervals, no gaps, and exactly one `is_current = true` per natural key**, then swap atomically (`CREATE OR REPLACE TABLE` / Delta clone / view swap).
+
+### Scenario B: Mid-Timeline / Late-Arriving Backfill (Interval Splitting)
+When rebuilding the whole table is too expensive (e.g., 500M rows, only 200 keys received backdated changes from 3 months ago):
+
+```text
+BEFORE (for customer C-42):
+  v1: [2025-01-01, 2026-06-01)  Berlin
+  v2: [2026-06-01, 9999-12-31)  Munich
+
+LATE ARRIVING RECORD: effective_ts = 2025-09-15, city = Hamburg
+
+AFTER (split v1 at 2025-09-15):
+  v1:   [2025-01-01, 2025-09-15)  Berlin   <-- valid_to shortened
+  v1.5: [2025-09-15, 2026-06-01)  Hamburg  <-- inserted between v1 and v2
+  v2:   [2026-06-01, 9999-12-31)  Munich   <-- unchanged (or re-evaluated if untracked attrs carried forward)
+```
+
+**Safe execution steps for targeted backfill:**
+1. **Isolate affected keys only:** extract all existing SCD2 versions for `affected_customer_ids`, union with the backdated records, and run the exact same `LAG`/`LEAD` state-collapse SQL above **scoped only to those keys**—then `DELETE` + `INSERT` (or `MERGE`) those keys inside a single Delta ACID transaction.
+2. **Watch for attribute carry-forward:** if the late event only updates `city` (partial payload) while `tier` changed on `2026-01-01`, you must preserve `tier` accurately across the split interval rather than nulling or reverting it.
+3. **Downstream fact re-keying:** any fact table rows for `affected_customer_ids` with `event_ts` inside `[2025-09-15, 2026-06-01)` still hold the old surrogate key (`v1`). Either re-run those fact partitions with the point-in-time join (`order_ts >= valid_from AND order_ts < valid_to`), or document whether your SLA is "as-was at load time" vs "restated on backfill".
+4. **Validation assertions before publish:**
+   - Zero overlapping ranges: `valid_from < next_valid_from` and `valid_to = next_valid_from` per key.
+   - Exactly one `is_current = true` row per active key.
+   - Row count & key count parity check.
+
+---
+
+## 5. Edge cases interviewers love
 
 | Case | Handling |
 |---|---|
@@ -116,7 +241,7 @@ TRACK HISTORY ON city, tier;
 | Re-running the same load | Must be idempotent: unchanged hashes → no new versions |
 | Dimension explodes (attribute changes daily) | Move volatile attributes to a mini-dimension (type 4/5) or a periodic snapshot fact |
 
-## 4. SCD2 vs snapshots vs time travel
+## 6. SCD2 vs snapshots vs time travel
 
 | Approach | Pros | Cons |
 |---|---|---|
@@ -124,7 +249,17 @@ TRACK HISTORY ON city, tier;
 | Daily full snapshots (`dim_customer_daily`) | Trivial logic, easy point-in-time | Storage grows linearly (fine with columnar compression for small dims), only daily granularity |
 | Table time travel (Delta/Iceberg) | Free | Retention-limited (VACUUM), not a modelling tool. Use for recovery/audit, not business history |
 
-## 5. Interview questions
+## 7. Interview questions
+
+<details><summary>When would you use SCD Type 4 instead of SCD Type 2?</summary>
+
+Use SCD Type 4 when a large dimension has rapidly changing attributes (e.g., credit score band, loyalty tier) and most queries only need the current state. Keeping a compact 1-row-per-entity current table makes everyday joins fast, while a separate history table preserves full `[valid_from, valid_to)` history for audit and point-in-time analysis. The trade-off is maintaining two tables atomically on every load.
+</details>
+
+<details><summary>How do you backfill an SCD Type 2 dimension when historical records arrive late or a bug is fixed?</summary>
+
+Two approaches: (1) **Full shadow rebuild (preferred when Bronze history exists):** union all ordered Bronze snapshots/CDC events, collapse consecutive unchanged rows using `LAG(row_hash)`, compute `[valid_from, valid_to)` with `LEAD(effective_ts)`, generate deterministic surrogate keys `hash(natural_key, valid_from)`, validate zero overlaps/gaps and exactly one `is_current=true` per key, and atomically swap. (2) **Targeted key-scoped rebuild (for huge tables with few affected keys):** pull existing versions + late rows for only the affected keys, recompute their timeline with the same `LAG`/`LEAD` logic, replace those keys in a single ACID transaction, and re-key affected downstream fact partitions for the impacted time window.
+</details>
 
 <details><summary>Why do SCD2 dimensions need surrogate keys?</summary>
 

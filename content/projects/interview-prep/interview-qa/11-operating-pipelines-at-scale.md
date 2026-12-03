@@ -58,6 +58,17 @@ Tags: **[core]** = expected at every level · **[senior]** = expected at senior/
 
 </details>
 
+<details><summary>[senior] How do you detect and alert on pipeline failures BEFORE business users notice?</summary>
+
+**Headline:** shift detection **ahead of business opening hours** using proactive SLA deadline timers, Write-Audit-Publish (WAP) gates, and upstream anomaly sensors—never rely on "job exit code 0" or waiting for a stakeholder Slack message.
+
+- **SLA buffer alerts:** if executive dashboards are opened at 08:00, set the Gold publish SLO at 06:00 and page on-call at 06:15 when freshness or upstream landing sensors haven't cleared.
+- **Pre-publish WAP circuit-breakers:** run row-count, primary-key uniqueness, null-rate, and source-to-target reconciliation checks on staging outputs *before* swapping into Gold. On blocker failure, keep yesterday's verified Gold table live and alert engineering immediately.
+- **Seasonal volume & distribution monitors:** alert when daily rows, key metric totals (revenue/claims), or join match rates deviate beyond a 4-week same-weekday band—catching silent logic bugs even when jobs are green.
+- **Immediate containment & recovery:** pause downstream Reverse ETL exports, `RESTORE` Gold to last good version if needed, post a proactive status note in `#data-alerts`, debug via lineage + Spark UI, ship a CI-tested fix, backfill idempotently, and reconcile before declaring resolved.
+
+</details>
+
 <details><summary>[senior] A critical dashboard shows wrong numbers at 7am. Walk me through your incident response.</summary>
 
 **Headline:** **stabilise → communicate → diagnose → fix → prevent**, in that order.
@@ -87,6 +98,16 @@ Tags: **[core]** = expected at every level · **[senior]** = expected at senior/
 - **Performance tests** for critical jobs on production-sized data before big changes.
 
 **What not to do:** rely only on "it ran without errors". Most data bugs produce wrong numbers, not exceptions.
+
+</details>
+
+<details><summary>[senior] How do you organize a production data engineering repository from code to CI/CD and orchestration?</summary>
+
+**Headline:** treat data pipelines like production software—separate **pure testable transformation packages**, **declarative orchestration/deployment configs**, **environment parameters**, and **tests**.
+
+- **Repo layout:** `src/<pkg>/` (pure PySpark transforms packaged as a `.whl`, not monolithic notebooks), `dbt/` (staging/intermediate/marts SQL + tests), `resources/` + `databricks.yml` (Databricks Asset Bundles) and/or `dags/` (thin Airflow DAGs calling remote operators), `configs/` (`dev.yml`/`staging.yml`/`prod.yml`), `tests/` (unit + integration), and `.github/workflows/`.
+- **CI (on PR):** `ruff`/`sqlfluff` lint, `pytest` unit tests on small local Spark fixtures, Airflow DAG parse validation, `dbt build --select state:modified+` (slim CI), and `databricks bundle validate`.
+- **CD (on merge):** build immutable wheel artifact → deploy to `staging` catalog and run integration/data-diff checks → gated approval → deploy to `prod` strictly as a **Service Principal** (zero manual prod notebook edits).
 
 </details>
 

@@ -122,3 +122,23 @@ Least-privilege identities (agent acts as the user), governed tables with good m
 Cache (prompt/semantic caching), batch requests, route to smaller models when possible, trim context (better retrieval, fewer chunks), cap agent steps/tokens, sample expensive evaluations, monitor cost per request per app with budgets and alerts.
 
 </details>
+
+## Lakehouse chatbots: semantic models, deployment & knowledge bases
+
+<details><summary>[senior] What is a Semantic Model in an AI Chatbot, and why is raw table DDL not enough?</summary>
+
+A Semantic Model explicitly defines business entities, table grains, certified metric SQL expressions, allowed join paths/cardinalities, column descriptions, business synonyms, sample enum values, and verified Q&A SQL pairs. Raw DDL fails LLMs because column names are cryptic (`amt_1`), KPI definitions aren't in DDL (causing inconsistent metrics), unknown grains cause fan-out joins, and large catalogs overflow prompt context. Grounding Text-to-SQL in a Semantic Model (e.g. Unity Catalog Metric Views / Genie / dbt Semantic Layer / YAML spec) + SQL AST/`EXPLAIN` validation + caller-scoped OAuth OBO execution makes answers accurate and governed.
+
+</details>
+
+<details><summary>[senior] Why deploy a Lakehouse AI Chatbot on AWS EKS instead of Databricks Apps?</summary>
+
+Choose **AWS EKS** when you want: (1) **cost optimization** by sharing existing EKS clusters with EC2 Savings Plans, Spot nodes, and granular pod autoscaling (HPA/KEDA) instead of dedicated per-app DBU compute, (2) **AWS tech-stack alignment** with existing VPC, ALB/WAF, OIDC SSO, IAM/IRSA, Secrets Manager, Redis/RDS, Bedrock, OpenSearch, and Terraform/ArgoCD CI/CD, and (3) **architectural flexibility** for multi-service backends, SSE/WebSocket streaming, and async OCR workers—while querying Databricks SQL Warehouses securely over AWS PrivateLink with OAuth OBO so Unity Catalog RBAC/RLS still applies. Choose **Databricks Apps** for fast internal prototypes or small teams without Kubernetes operations overhead.
+
+</details>
+
+<details><summary>[senior] Walk through the Knowledge Base document lifecycle from OCR to incremental updates when source documents change.</summary>
+
+(1) **Triage & OCR:** detect text-layer PDFs vs scanned images; parse native files with a layout-aware parser and route scans/complex tables to OCR (AWS Textract, Azure Document Intelligence, PaddleOCR) with a Vision LLM fallback for low-confidence tables. (2) **Normalize & chunk:** emit clean Markdown preserving headings, tables, and page numbers, redact PII, and apply structure-aware or parent-child chunking with deterministic `chunk_id`s and ACL metadata. (3) **Store:** persist chunks in a Silver Delta source-of-truth table synced to a Hybrid Vector + BM25 index. (4) **Incremental sync:** detect edits via webhooks + SHA-256 reconciliation; diff `chunk_id`s so only modified chunks are re-embedded, obsolete chunks are deleted, hard-deleted docs are tombstoned by `doc_id`, and ACL changes update metadata without re-embedding.
+
+</details>
